@@ -54,3 +54,14 @@ export function conversationIdOf(rawBody: string): string | null {
     return null;
   }
 }
+
+// Nome do contato no aviso (data.contact.display_name ou name), se o Deskcomm mandou.
+export function contactNameOf(rawBody: string): string | null {
+  try {
+    const c = (JSON.parse(rawBody) as { data?: { contact?: { display_name?: unknown; name?: unknown } } }).data?.contact;
+    const n = [c?.display_name, c?.name].find((v) => typeof v === "string" && v.trim());
+    return typeof n === "string" ? n.trim() : null;
+  } catch {
+    return null;
+  }
+}

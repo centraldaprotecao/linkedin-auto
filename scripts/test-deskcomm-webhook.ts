@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
 import { publicMediaUrl } from "../src/lib/whatsappMedia";
 import { identityBlock } from "../src/lib/campaigns";
-import { contactPhoneOf, conversationIdOf, samePhone, verifyDeskcommSignature } from "../src/lib/deskcommWebhook";
+import { contactNameOf, contactPhoneOf, conversationIdOf, samePhone, verifyDeskcommSignature } from "../src/lib/deskcommWebhook";
 
 const SECRET = "segredo-de-teste-com-16-ou-mais";
 const body = JSON.stringify({ event: "message.received", data: { message_id: "m1", conversation_id: "c1" } });
@@ -79,4 +79,10 @@ check("identidade: sem nome não há bloco", () => {
   assert.equal(identityBlock(null), null);
 });
 
+check("lê o nome do contato (display_name antes de name)", () => {
+  assert.equal(contactNameOf(JSON.stringify({ data: { contact: { display_name: " Ana Lima ", name: "x" } } })), "Ana Lima");
+  assert.equal(contactNameOf(JSON.stringify({ data: { contact: { name: "Bia" } } })), "Bia");
+  assert.equal(contactNameOf(JSON.stringify({ data: {} })), null);
+  assert.equal(contactNameOf("não é json"), null);
+});
 process.exit(failed ? 1 : 0);

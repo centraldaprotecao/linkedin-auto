@@ -2,7 +2,7 @@ import { after, NextResponse } from "next/server";
 import { prisma, prismaSystem } from "@/lib/prisma";
 import { runAsClient } from "@/lib/tenant";
 import { secretMatches } from "@/lib/auth";
-import { contactPhoneOf, conversationIdOf, samePhone, verifyDeskcommSignature } from "@/lib/deskcommWebhook";
+import { contactNameOf, contactPhoneOf, conversationIdOf, samePhone, verifyDeskcommSignature } from "@/lib/deskcommWebhook";
 import { syncWhatsapp } from "@/lib/whatsappSync";
 import { handleIncomingMessage } from "@/lib/respond";
 import { activeIdentityIdOrNull } from "@/lib/identity";
@@ -43,19 +43,47 @@ export async function POST(request: Request) {
   }
   let clientId = owners[0]?.clientId ?? null;
   if (!clientId) {
-    // Conversa nova pro Deskcomm (ex.: número reconectado) de alguém que o assistente já atendia por WhatsApp:
-    // acha pelo telefone e passa a acompanhar a conversa nova. Só se houver exatamente um contato assim.
+    // Conversa que o sistema ainda não conhece: pode ser alguém que já está na lista (cadastrado à mão, ou número
+    // reconectado) ou alguém que escreveu primeiro. Acha pelo telefone, só se houver exatamente um contato assim.
+    // O aviso não diz de qual cliente é o número (o Deskcomm não manda a organização): quem escreve primeiro só vira
+    // contato novo se o endereço do aviso trouxer ?client=<id> (uma regra por cliente no Deskcomm).
     const phone = contactPhoneOf(raw);
+    const wanted = new URL(request.url).searchParams.get("client");
     const candidates = phone
-      ? (await prismaSystem.lead.findMany({ where: { whatsappConversationId: { not: null }, phone: { not: null }, client: { status: "ACTIVE" } }, select: { id: true, phone: true, clientId: true } })).filter((l) => samePhone(l.phone, phone))
+      ? (await prismaSystem.lead.findMany({ where: { phone: { not: null }, client: { status: "ACTIVE", ...(wanted ? { id: wanted } : {}) } }, select: { id: true, phone: true, clientId: true } })).filter((l) => samePhone(l.phone, phone))
       : [];
-    if (candidates.length !== 1) {
-      console.log(`[deskcomm-webhook] ignorado: conversa ${conversationId.slice(0, 8)} sem contato conhecido (telefone ${phone ? "recebido" : "ausente"}, ${candidates.length} candidato(s))`);
+    if (candidates.length > 1) {
+      console.log(`[deskcomm-webhook] ignorado: conversa ${conversationId.slice(0, 8)} serve a ${candidates.length} contatos com o mesmo telefone`);
       return NextResponse.json({ ignored: true });
     }
-    clientId = candidates[0].clientId;
-    await runAsClient(clientId, () => prisma.lead.update({ where: { id: candidates[0].id }, data: { whatsappConversationId: conversationId } }));
-    console.log(`[deskcomm-webhook] conversa ${conversationId.slice(0, 8)} ligada ao contato ${candidates[0].id} pelo telefone`);
+    if (candidates.length === 1) {
+      clientId = candidates[0].clientId;
+      await runAsClient(clientId, () => prisma.lead.update({ where: { id: candidates[0].id }, data: { whatsappConversationId: conversationId } }));
+      console.log(`[deskcomm-webhook] conversa ${conversationId.slice(0, 8)} ligada ao contato ${candidates[0].id} pelo telefone`);
+    } else {
+      const client = phone && wanted ? await prismaSystem.client.findFirst({ where: { id: wanted, status: "ACTIVE" }, select: { id: true } }) : null;
+      if (!client || !phone) {
+        console.log(`[deskcomm-webhook] ignorado: conversa ${conversationId.slice(0, 8)} sem contato conhecido (telefone ${phone ? "recebido" : "ausente"}, cliente ${wanted ? "informado" : "não informado"})`);
+        return NextResponse.json({ ignored: true });
+      }
+      clientId = client.id;
+      const name = contactNameOf(raw) ?? "";
+      const [first, ...rest] = name.split(/s+/).filter(Boolean);
+      const lead = await runAsClient(clientId, () =>
+        prisma.lead.create({
+          data: {
+            firstName: first || phone,
+            lastName: rest.join(" ") || null,
+            phone,
+            whatsappConversationId: conversationId,
+            status: "WAITING_REPLY",
+            tags: ["chegou pelo WhatsApp"],
+            nextStep: "Escreveu primeiro pelo WhatsApp.",
+          },
+        }),
+      );
+      console.log(`[deskcomm-webhook] contato novo ${lead.id} criado a partir da conversa ${conversationId.slice(0, 8)}`);
+    }
   }
 
   // Responde logo (o Deskcomm só espera 10 s) e trabalha em seguida.
