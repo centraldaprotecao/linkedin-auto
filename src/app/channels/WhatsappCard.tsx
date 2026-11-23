@@ -138,6 +138,7 @@ function Pairing() {
     let stop = false;
     let timer: ReturnType<typeof setTimeout>;
     tries.current = 0;
+    let autoReset = false;
     const tick = async () => {
       const r = await check(true);
       if (stop) return;
@@ -150,6 +151,12 @@ function Pairing() {
         setGaveUp(r.state !== "error");
         setAsking(false);
         return;
+      }
+      // Número desvinculado pelo celular: o QR nunca sai sem reiniciar. Reinicia sozinho, uma vez.
+      if (r.state === "waiting" && tries.current === 4 && !autoReset) {
+        autoReset = true;
+        await resetWhatsappNumber("switch");
+        if (stop) return;
       }
       if (tries.current > 15) setSlow(true);
       timer = setTimeout(tick, 4000);
