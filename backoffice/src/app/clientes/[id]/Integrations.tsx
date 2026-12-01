@@ -88,7 +88,7 @@ export function MailboxesPanel({ clientId, clientName, mailboxes, planLimit }: {
     <div className="card">
       <h2>Caixas de e-mail de envio ({planLimit == null ? mailboxes.length : `${mailboxes.length} de ${planLimit}`})</h2>
       {mailboxes.length === 0 ? (
-        <p className="muted">Nenhuma caixa ainda. Compre as caixas no InboxKit e cadastre abaixo.</p>
+        <p className="muted">Nenhuma caixa ainda. Cadastre a primeira caixa abaixo.</p>
       ) : (
         <div className="scroll">
           <table>
@@ -101,7 +101,7 @@ export function MailboxesPanel({ clientId, clientName, mailboxes, planLimit }: {
       )}
       <form action={action} style={{ marginTop: 16 }}>
         <h2 style={{ fontSize: "1rem" }}>Cadastrar caixa</h2>
-        <p className="muted small">Os dados de servidor vêm preenchidos para caixas Google (as do InboxKit). O sistema só guarda a caixa se conseguir enviar e ler com esses dados.</p>
+        <p className="muted small">Informe só o endereço e a senha: o sistema descobre os servidores sozinho e só guarda a caixa se conseguir enviar e ler. Gmail e Outlook pedem uma “senha de app”.</p>
         <div className="row">
           <div>
             <label htmlFor="mb-address">Endereço</label>
@@ -111,33 +111,38 @@ export function MailboxesPanel({ clientId, clientName, mailboxes, planLimit }: {
             <label htmlFor="mb-password">Senha (ou senha de app)</label>
             <input id="mb-password" name="password" type="password" autoComplete="off" required />
           </div>
-          <div>
-            <label htmlFor="mb-name">Nome que aparece no “De:”</label>
-            <input id="mb-name" name="displayName" maxLength={60} />
-          </div>
-          <div>
-            <label htmlFor="mb-limit">E-mails por dia (depois do aquecimento)</label>
-            <input id="mb-limit" name="dailyLimit" inputMode="numeric" defaultValue={30} />
-          </div>
         </div>
-        <div className="row">
-          <div>
-            <label htmlFor="mb-smtp">Servidor de envio (SMTP)</label>
-            <input id="mb-smtp" name="smtpHost" defaultValue="smtp.gmail.com" required />
+        <details>
+          <summary className="muted small">Opções avançadas (nome no “De:”, limite diário, servidores)</summary>
+          <div className="row">
+            <div>
+              <label htmlFor="mb-name">Nome que aparece no “De:”</label>
+              <input id="mb-name" name="displayName" maxLength={60} placeholder="Vazio: usa o nome do cliente" />
+            </div>
+            <div>
+              <label htmlFor="mb-limit">E-mails por dia (depois do aquecimento)</label>
+              <input id="mb-limit" name="dailyLimit" inputMode="numeric" placeholder="30" />
+            </div>
           </div>
-          <div>
-            <label htmlFor="mb-smtpp">Porta de envio</label>
-            <input id="mb-smtpp" name="smtpPort" inputMode="numeric" defaultValue={465} required />
+          <div className="row">
+            <div>
+              <label htmlFor="mb-smtp">Servidor de envio (SMTP)</label>
+              <input id="mb-smtp" name="smtpHost" placeholder="Vazio: descoberto pelo endereço" />
+            </div>
+            <div>
+              <label htmlFor="mb-smtpp">Porta de envio</label>
+              <input id="mb-smtpp" name="smtpPort" inputMode="numeric" placeholder="465" />
+            </div>
+            <div>
+              <label htmlFor="mb-imap">Servidor de leitura (IMAP)</label>
+              <input id="mb-imap" name="imapHost" placeholder="Vazio: descoberto pelo endereço" />
+            </div>
+            <div>
+              <label htmlFor="mb-imapp">Porta de leitura</label>
+              <input id="mb-imapp" name="imapPort" inputMode="numeric" placeholder="993" />
+            </div>
           </div>
-          <div>
-            <label htmlFor="mb-imap">Servidor de leitura (IMAP)</label>
-            <input id="mb-imap" name="imapHost" defaultValue="imap.gmail.com" required />
-          </div>
-          <div>
-            <label htmlFor="mb-imapp">Porta de leitura</label>
-            <input id="mb-imapp" name="imapPort" inputMode="numeric" defaultValue={993} required />
-          </div>
-        </div>
+        </details>
         <Feedback state={state} />
         <p style={{ marginTop: 12 }}>
           <button className="primary" type="submit" disabled={pending}>{pending ? "Conferindo a caixa…" : "Conferir e cadastrar"}</button>

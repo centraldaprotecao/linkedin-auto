@@ -7,6 +7,7 @@ import { emailLeftToday } from "@/lib/mailboxes";
 import { warmupInfo, warmupMessage } from "@/lib/mailboxPolicy";
 import { emailHealth } from "@/lib/emailHealth";
 import { EmailHealthList } from "./EmailHealthList";
+import { AddMailboxForm } from "./AddMailboxForm";
 import { pushPublicKey } from "@/lib/push";
 import { DEFAULT_REMINDERS } from "@/lib/meetingReminders";
 import { googleConfigured } from "@/lib/gmail";
@@ -167,11 +168,13 @@ export default async function SettingsPage({ searchParams }: PageProps<"/setting
                 <p className="hint">
                   Hoje: {emailToday} enviados, ainda cabem {emailLeft} · últimos 7 dias: {openedWeek} de {sentWeek} abertos
                 </p>
+                <AddMailboxForm />
               </>
             ) : (
-              <p className="hint">
-                O e-mail da prospecção sai por caixas de envio próprias, preparadas pelo suporte (separadas da sua conta pessoal, para proteger a entrega). Quando houver uma caixa ativa, ela aparece aqui.
-              </p>
+              <>
+                <p className="hint">O e-mail da prospecção sai por uma caixa só para isso, separada da sua conta pessoal, para proteger a entrega. Conecte a caixa abaixo.</p>
+                <AddMailboxForm />
+              </>
             )}
           </Row>
           <Row

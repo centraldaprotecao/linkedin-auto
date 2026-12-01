@@ -273,3 +273,21 @@ export async function updateLimits(_prevState: unknown, formData: FormData) {
   revalidatePath("/settings");
   return { error: undefined, saved: true };
 }
+
+// Cadastro simples de caixa de envio: só endereço e senha (servidores descobertos pelo sistema).
+export async function addMyMailbox(_prev: unknown, form: FormData): Promise<{ ok?: string; error?: string }> {
+  await requireSession();
+  const { addMailbox } = await import("@/lib/mailboxAdmin");
+  const num = (k: string) => Number(String(form.get(k) ?? "").trim());
+  const r = await addMailbox({
+    address: String(form.get("address") ?? ""),
+    password: String(form.get("password") ?? ""),
+    smtpHost: String(form.get("smtpHost") ?? ""),
+    smtpPort: num("smtpPort"),
+    imapHost: String(form.get("imapHost") ?? ""),
+    imapPort: num("imapPort"),
+  });
+  if (r.error) return { error: r.error };
+  revalidatePath("/settings");
+  return { ok: "Caixa conectada. Ela começa a esquentar hoje: o limite de envios sobe aos poucos." };
+}

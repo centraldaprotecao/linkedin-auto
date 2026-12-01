@@ -96,8 +96,8 @@ export async function addMailboxAction(id: string, clientName: string, _prev: Fo
   const r = await addMailbox(id, {
     address,
     password: String(form.get("password") ?? ""),
-    displayName: String(form.get("displayName") ?? "").trim(),
-    dailyLimit: num("dailyLimit") || 30,
+    displayName: String(form.get("displayName") ?? "").trim() || undefined,
+    dailyLimit: num("dailyLimit") || undefined,
     smtpHost: String(form.get("smtpHost") ?? ""),
     smtpPort: num("smtpPort"),
     imapHost: String(form.get("imapHost") ?? ""),
