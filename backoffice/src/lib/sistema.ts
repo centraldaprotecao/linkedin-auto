@@ -107,12 +107,13 @@ export interface MailboxView {
 export interface MailboxInput {
   address: string;
   password: string;
-  displayName: string;
-  dailyLimit: number;
-  smtpHost: string;
-  smtpPort: number;
-  imapHost: string;
-  imapPort: number;
+  displayName?: string;
+  dailyLimit?: number;
+  // Opcionais: sem eles, o sistema do cliente descobre os servidores pelo endereço.
+  smtpHost?: string;
+  smtpPort?: number;
+  imapHost?: string;
+  imapPort?: number;
 }
 export const listMailboxes = (id: string) => call<{ mailboxes: MailboxView[] }>(`/api/ops/mailbox${q(id)}`);
 // O sistema responde 200 com { error } quando o pedido é válido mas a caixa não passou no teste.
