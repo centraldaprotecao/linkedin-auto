@@ -5,7 +5,7 @@ import { parseEmail } from "@/lib/contactFields";
 import { seal } from "@/lib/secretBox";
 import { fromName, testServers } from "@/lib/email";
 import { detectServers, friendlyMailboxError } from "@/lib/mailProvider";
-import { imapBaseline, mailboxConfig } from "@/lib/mailboxes";
+import { imapBaseline, mailboxConfig, withSendDays } from "@/lib/mailboxes";
 
 export interface MailboxInput {
   address: string;
@@ -79,14 +79,15 @@ export async function testMailbox(id: string): Promise<{ error?: string }> {
 
 // Caixas do cliente para o backoffice (sem a senha).
 export async function listMailboxes(now = new Date()) {
-  const rows = await prisma.mailbox.findMany({ where: { status: { not: "RETIRED" } }, orderBy: { createdAt: "asc" } });
+  const rows = await withSendDays(await prisma.mailbox.findMany({ where: { status: { not: "RETIRED" } }, orderBy: { createdAt: "asc" } }), now);
   return rows.map((m) => ({
     id: m.id,
     address: m.address,
     displayName: m.displayName,
     status: m.status,
     dailyLimit: m.dailyLimit,
-    limitToday: effectiveLimit(m, now),
+    limitToday: effectiveLimit(m),
+    sendDays: m.sendDays,
     startedAt: m.startedAt,
     bounces: m.bounces,
     blockedBounces: m.blockedBounces,

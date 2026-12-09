@@ -4,7 +4,7 @@ import { countedMailboxes, countedUsers, loadPlan } from "@/lib/plan";
 import { aiUsageSummary, conversationsThisMonth, MAX_AI_PER_CONVERSATION, NON_COUNTED_PURPOSES, startOfMonthSP } from "@/lib/aiUsage";
 import { effectiveLimits, emailsSentToday, messagesSentToday, whatsappSentToday } from "@/lib/limits";
 import { effectiveLimit } from "@/lib/mailboxPolicy";
-import { sentTodayByMailbox } from "@/lib/mailboxes";
+import { sentTodayByMailbox, withSendDays } from "@/lib/mailboxes";
 import { remainingDailyInviteQuota } from "@/lib/prospect";
 import { deskcommConfigOf, whatsappLiveStatus } from "@/lib/deskcomm";
 import { elevenUsage, voiceMessagesLeft } from "@/lib/voice/usage";
@@ -39,7 +39,7 @@ export async function buildStatus(now = new Date()) {
     emailsSentToday(),
     whatsappSentToday(),
     remainingDailyInviteQuota(),
-    prisma.mailbox.findMany({ where: { status: { not: "RETIRED" } }, orderBy: { createdAt: "asc" } }),
+    prisma.mailbox.findMany({ where: { status: { not: "RETIRED" } }, orderBy: { createdAt: "asc" } }).then((rows) => withSendDays(rows, now)),
     sentTodayByMailbox(now),
     prisma.draft.count({ where: { status: "PENDING" } }),
     prisma.draft.count({ where: { status: "APPROVED" } }),
@@ -64,7 +64,7 @@ export async function buildStatus(now = new Date()) {
 
   // Caixas de envio: o que cada uma pode mandar hoje (com aquecimento), o que já mandou e se tem problema.
   const boxes = mailboxes.map((mb) => {
-    const cap = effectiveLimit(mb, now);
+    const cap = effectiveLimit(mb);
     const sent = sentByBox.get(mb.id) ?? 0;
     const days = Math.max(1, Math.floor((now.getTime() - mb.startedAt.getTime()) / (24 * 60 * MIN)) + 1);
     return {
@@ -74,6 +74,7 @@ export async function buildStatus(now = new Date()) {
       limiteHoje: cap,
       tetoDiario: mb.dailyLimit,
       diasDeUso: days,
+      diasComEnvio: mb.sendDays,
       aquecendo: cap < mb.dailyLimit,
       rejeitados: mb.bounces,
       bloqueadosPeloDestino: mb.blockedBounces,

@@ -3,7 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { emailConnection } from "@/lib/email";
 import { emailsSentToday, messagesSentToday, whatsappSentToday } from "@/lib/limits";
 import { deskcommConfigOf, whatsappLiveStatus } from "@/lib/deskcomm";
-import { emailLeftToday } from "@/lib/mailboxes";
+import { emailLeftToday, withSendDays } from "@/lib/mailboxes";
 import { warmupInfo, warmupMessage } from "@/lib/mailboxPolicy";
 import { emailHealth } from "@/lib/emailHealth";
 import { EmailHealthList } from "./EmailHealthList";
@@ -97,9 +97,9 @@ export default async function SettingsPage({ searchParams }: PageProps<"/setting
     prisma.mailbox.count({ where: { status: "ACTIVE", lastError: { not: null } } }),
     emailLeftToday(settings),
     whatsapp ? whatsappLiveStatus(whatsapp) : null,
-    prisma.mailbox.findMany({ where: { status: "ACTIVE" }, select: { status: true, dailyLimit: true, startedAt: true } }),
+    prisma.mailbox.findMany({ where: { status: "ACTIVE" }, select: { id: true, status: true, dailyLimit: true } }).then((rows) => withSendDays(rows)),
   ]);
-  const warmup = warmupInfo(activeMailboxes, new Date());
+  const warmup = warmupInfo(activeMailboxes);
 
   // O número está pareado de verdade (o Deskcomm diz WORKING), não só configurado.
   const whatsappOn = whatsappLive === "connected";

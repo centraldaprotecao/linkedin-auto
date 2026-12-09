@@ -2,7 +2,7 @@ import type { Mailbox, Settings } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { open } from "@/lib/secretBox";
 import { composeMail, errMessage, fromName, imapClient, parseRaw, smtpTransport, type EmailInput, type IncomingEmail, type PasswordConfig, type SentEmail } from "@/lib/email";
-import { chooseMailbox, parseBounce, startOfDaySP, totalRemainingToday } from "@/lib/mailboxPolicy";
+import { chooseMailbox, countSendDays, parseBounce, rampDays, startOfDaySP, totalRemainingToday } from "@/lib/mailboxPolicy";
 import { effectiveLimits, emailsSentToday, type Db, type LimitSettings } from "@/lib/limits";
 
 // Caixas de envio da prospecção: várias, em rodízio, cada uma com limite próprio por dia.
@@ -31,27 +31,44 @@ export async function sentTodayByMailbox(now = new Date(), db: Db = prisma): Pro
   return new Map(rows.map((r) => [r.mailboxId as string, r._count._all]));
 }
 
+// Acrescenta a cada caixa os dias (antes de hoje) em que ela enviou: é o que faz o limite subir no aquecimento.
+// Só lê o necessário: os envios mais antigos bastam para saber se a caixa já terminou de aquecer.
+export async function withSendDays<T extends { id: string; dailyLimit: number }>(boxes: T[], now = new Date(), db: Db = prisma): Promise<(T & { sendDays: number })[]> {
+  const before = startOfDaySP(now);
+  return Promise.all(
+    boxes.map(async (mb) => {
+      const rows = await db.message.findMany({
+        where: { channel: "EMAIL", sender: { not: "LEAD" }, mailboxId: mb.id, createdAt: { lt: before } },
+        select: { createdAt: true },
+        orderBy: { createdAt: "asc" },
+        take: 2000,
+      });
+      return { ...mb, sendDays: Math.min(rampDays(mb.dailyLimit), countSendDays(rows.map((r) => r.createdAt), now)) };
+    }),
+  );
+}
+
 // Quantos e-mails novos ainda cabem hoje. Sem caixas de envio, vale o limite da caixa única (Conta).
 export async function emailLeftToday(settings: LimitSettings, now = new Date(), db: Db = prisma): Promise<number> {
-  const active = await db.mailbox.findMany({ where: { status: "ACTIVE" } });
+  const active = await withSendDays(await db.mailbox.findMany({ where: { status: "ACTIVE" } }), now, db);
   if (active.length === 0) return Math.max(0, effectiveLimits(settings).email - (await emailsSentToday(db)));
   const used = await sentTodayByMailbox(now, db);
   // Vale o menor entre o que as caixas aguentam e o limite diário do cliente (que o plano vai definir).
   const total = effectiveLimits(settings).email - (await emailsSentToday(db));
-  return Math.max(0, Math.min(totalRemainingToday(active, (id) => used.get(id) ?? 0, now), total));
+  return Math.max(0, Math.min(totalRemainingToday(active, (id) => used.get(id) ?? 0), total));
 }
 
 // Escolhe a caixa que manda para esta pessoa. configured = existem caixas ativas; mailbox null com
 // configured = todas lotadas hoje.
 export async function pickMailboxFor(leadId: string, now = new Date()): Promise<{ mailbox: Mailbox | null; configured: boolean }> {
-  const active = await prisma.mailbox.findMany({ where: { status: "ACTIVE" } });
+  const active = await withSendDays(await prisma.mailbox.findMany({ where: { status: "ACTIVE" } }), now);
   if (active.length === 0) return { mailbox: null, configured: false };
   const [last, replied, used] = await Promise.all([
     prisma.message.findFirst({ where: { leadId, channel: "EMAIL", mailboxId: { not: null } }, orderBy: { deliveredAt: "desc" }, select: { mailboxId: true } }),
     prisma.message.findFirst({ where: { leadId, channel: "EMAIL", sender: "LEAD" }, select: { id: true } }),
     sentTodayByMailbox(now),
   ]);
-  const mailbox = chooseMailbox(active, (id) => used.get(id) ?? 0, { preferredId: last?.mailboxId, replied: Boolean(replied), now });
+  const mailbox = chooseMailbox(active, (id) => used.get(id) ?? 0, { preferredId: last?.mailboxId, replied: Boolean(replied) });
   return { mailbox, configured: true };
 }
 
