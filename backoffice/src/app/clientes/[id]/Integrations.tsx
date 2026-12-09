@@ -1,8 +1,8 @@
 "use client";
 
 import { useActionState } from "react";
-import type { MailboxView, WhatsappView } from "@/lib/sistema";
-import { addMailboxAction, removeWhatsappKeyAction, saveWhatsappKeyAction, setMailboxAction, testMailboxAction, type FormState } from "./actions";
+import type { MailboxView, WarmupStatsView, WarmupView, WhatsappView } from "@/lib/sistema";
+import { addMailboxAction, addWarmupPartnerAction, removeWarmupPartnerAction, removeWhatsappKeyAction, saveWhatsappKeyAction, setMailboxAction, testMailboxAction, type FormState } from "./actions";
 
 function Feedback({ state }: { state: FormState }) {
   if (!state) return null;
@@ -146,6 +146,93 @@ export function MailboxesPanel({ clientId, clientName, mailboxes, planLimit }: {
         <Feedback state={state} />
         <p style={{ marginTop: 12 }}>
           <button className="primary" type="submit" disabled={pending}>{pending ? "Conferindo a caixa…" : "Conferir e cadastrar"}</button>
+        </p>
+      </form>
+    </div>
+  );
+}
+
+// Resumo de 7 dias: quantos foram, quantos chegaram, quantos caíram no spam e quantos foram respondidos.
+function WarmupNumbers({ s }: { s: WarmupStatsView }) {
+  if (s.sent === 0) return <span className="muted small">nada nos últimos 7 dias</span>;
+  const spamPct = s.found ? Math.round((s.inSpam / s.found) * 100) : 0;
+  return (
+    <span className="small">
+      {s.sent} enviados · {s.found} chegaram · <span className={spamPct > 10 ? "badge bad" : spamPct > 0 ? "badge warn" : "badge ok"}>{s.inSpam} no spam ({spamPct}%)</span> · {s.replied} respondidos
+    </span>
+  );
+}
+
+export function WarmupPanel({ clientId, clientName, warmup }: { clientId: string; clientName: string; warmup: WarmupView }) {
+  const [state, action, pending] = useActionState(addWarmupPartnerAction.bind(null, clientId, clientName), undefined);
+  return (
+    <div className="card">
+      <h2>Aquecimento das caixas de e-mail</h2>
+      <p className="muted small">
+        Todo dia cada caixa de envio manda alguns e-mails curtos (até 8) para as contas parceiras. O sistema entra nas parceiras, tira do spam, marca como lido e com estrela e responde
+        parte deles. As respostas vão para a pasta “Aquecimento” da caixa de envio. Os números abaixo são dos últimos 7 dias; “no spam” mostra quantos caíram no spam antes de o sistema tirar.
+      </p>
+      {warmup.mailboxes.length > 0 && (
+        <div className="scroll">
+          <table>
+            <thead>
+              <tr><th>Caixa de envio</th><th>Aquecimento (7 dias)</th></tr>
+            </thead>
+            <tbody>
+              {warmup.mailboxes.map((m) => (
+                <tr key={m.id}>
+                  <td><strong>{m.address}</strong></td>
+                  <td><WarmupNumbers s={m.stats} /></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      <h2 style={{ fontSize: "1rem", marginTop: 16 }}>Contas parceiras ({warmup.partners.length})</h2>
+      {warmup.partners.length === 0 ? (
+        <p className="muted">Nenhuma conta parceira: sem elas o aquecimento não roda.</p>
+      ) : (
+        <div className="scroll">
+          <table>
+            <thead>
+              <tr><th>Conta</th><th>Recebeu (7 dias)</th><th>Ações</th></tr>
+            </thead>
+            <tbody>
+              {warmup.partners.map((p) => (
+                <tr key={p.id}>
+                  <td>
+                    <strong>{p.address}</strong>
+                    {p.lastError && <div className="small" style={{ color: "var(--bad)" }}>Erro: {p.lastError}</div>}
+                  </td>
+                  <td><WarmupNumbers s={p.stats} /></td>
+                  <td>
+                    <form action={removeWarmupPartnerAction.bind(null, clientId, clientName, p.id, p.address)}>
+                      <button type="submit" className="linkbtn danger">Remover</button>
+                    </form>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      <form action={action} style={{ marginTop: 16 }}>
+        <h2 style={{ fontSize: "1rem" }}>Cadastrar conta parceira</h2>
+        <p className="muted small">Use uma conta Google (Gmail ou Google Workspace) que não seja caixa de envio. O Google pede uma “senha de app”: Conta Google › Segurança › Verificação em duas etapas › Senhas de app.</p>
+        <div className="row">
+          <div>
+            <label htmlFor="wp-address">Endereço</label>
+            <input id="wp-address" name="address" type="email" required autoCapitalize="none" />
+          </div>
+          <div>
+            <label htmlFor="wp-password">Senha de app</label>
+            <input id="wp-password" name="password" type="password" autoComplete="off" required />
+          </div>
+        </div>
+        <Feedback state={state} />
+        <p style={{ marginTop: 12 }}>
+          <button className="primary" type="submit" disabled={pending}>{pending ? "Conferindo a conta…" : "Conferir e cadastrar"}</button>
         </p>
       </form>
     </div>
