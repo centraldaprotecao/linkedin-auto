@@ -10,10 +10,9 @@ export function startOfDaySP(now: Date): Date {
   return new Date(Math.floor((now.getTime() - SP_OFFSET_MS) / DAY_MS) * DAY_MS + SP_OFFSET_MS);
 }
 
-// Aquecimento: a caixa nova começa com poucos e-mails por dia e sobe 1 por dia até o teto dela
-// (com o teto padrão de 30, são 25 dias).
-// Caixa que sai disparando em volume logo no começo
-// costuma cair em spam.
+// Aquecimento: a caixa nova começa com poucos e-mails por dia e sobe 1 a cada DIA EM QUE ENVIOU até o teto
+// dela (com o teto padrão de 30, são 25 dias de envio). Dia parado não conta: a reputação só cresce enviando.
+// Caixa que sai disparando em volume logo no começo costuma cair em spam.
 export const RAMP_START = 5;
 export const RAMP_STEP = 1;
 
@@ -22,14 +21,23 @@ export interface MailboxLike {
   status: MailboxStatus;
   dailyLimit: number;
   startedAt: Date;
+  // Dias (antes de hoje, no horário de Brasília) em que a caixa enviou pelo menos um e-mail.
+  sendDays: number;
 }
 
-function daysSinceStart(mb: Pick<MailboxLike, "startedAt">, now: Date): number {
-  return Math.max(0, Math.round((startOfDaySP(now).getTime() - startOfDaySP(mb.startedAt).getTime()) / DAY_MS));
+// Conta os dias distintos (Brasília) com envio, sem contar hoje.
+export function countSendDays(sentAt: Date[], now: Date): number {
+  const today = startOfDaySP(now).getTime();
+  return new Set(sentAt.map((d) => startOfDaySP(d).getTime()).filter((t) => t < today)).size;
 }
 
-export function effectiveLimit(mb: Pick<MailboxLike, "dailyLimit" | "startedAt">, now: Date): number {
-  return Math.max(0, Math.min(mb.dailyLimit, RAMP_START + daysSinceStart(mb, now) * RAMP_STEP));
+// Dias de envio que faltam para a caixa chegar ao teto.
+export function rampDays(dailyLimit: number): number {
+  return Math.max(0, Math.ceil((dailyLimit - RAMP_START) / RAMP_STEP));
+}
+
+export function effectiveLimit(mb: Pick<MailboxLike, "dailyLimit" | "sendDays">): number {
+  return Math.max(0, Math.min(mb.dailyLimit, RAMP_START + mb.sendDays * RAMP_STEP));
 }
 
 // Aviso de aquecimento para a tela. O aquecimento NUNCA impede de enviar: só limita ao recomendado.
@@ -38,18 +46,18 @@ export interface WarmupInfo {
   total: number; // caixas ativas
   todayCap: number; // quanto as caixas ativas podem mandar hoje, somadas
   fullCap: number; // quanto poderão mandar quando terminarem o aquecimento
-  daysLeft: number; // dias até a última terminar
+  daysLeft: number; // dias de envio até a última terminar
 }
 
-export function warmupInfo(boxes: Pick<MailboxLike, "status" | "dailyLimit" | "startedAt">[], now: Date): WarmupInfo | null {
+export function warmupInfo(boxes: Pick<MailboxLike, "status" | "dailyLimit" | "sendDays">[]): WarmupInfo | null {
   const active = boxes.filter((b) => b.status === "ACTIVE");
-  const warming = active.filter((b) => effectiveLimit(b, now) < b.dailyLimit);
+  const warming = active.filter((b) => effectiveLimit(b) < b.dailyLimit);
   if (warming.length === 0) return null;
-  const daysLeft = Math.max(1, ...warming.map((b) => Math.ceil((b.dailyLimit - RAMP_START) / RAMP_STEP) - daysSinceStart(b, now)));
+  const daysLeft = Math.max(1, ...warming.map((b) => rampDays(b.dailyLimit) - b.sendDays));
   return {
     warming: warming.length,
     total: active.length,
-    todayCap: active.reduce((n, b) => n + effectiveLimit(b, now), 0),
+    todayCap: active.reduce((n, b) => n + effectiveLimit(b), 0),
     fullCap: active.reduce((n, b) => n + b.dailyLimit, 0),
     daysLeft,
   };
@@ -57,11 +65,11 @@ export function warmupInfo(boxes: Pick<MailboxLike, "status" | "dailyLimit" | "s
 
 export function warmupMessage(w: WarmupInfo): string {
   const who = w.total === 1 ? "A caixa de envio está" : w.warming === w.total ? "As caixas de envio estão" : `${w.warming} de ${w.total} caixas de envio estão`;
-  return `Fase de aquecimento de domínio: ${who} aquecendo. Limite atual: ${w.todayCap} e-mail${w.todayCap === 1 ? "" : "s"} por dia (chega a ${w.fullCap} em cerca de ${w.daysLeft} dia${w.daysLeft === 1 ? "" : "s"}). Você pode enviar normalmente: o aquecimento só impede de passar do recomendado, para os e-mails não caírem em spam.`;
+  return `Fase de aquecimento de domínio: ${who} aquecendo. Limite atual: ${w.todayCap} e-mail${w.todayCap === 1 ? "" : "s"} por dia (chega a ${w.fullCap} depois de cerca de ${w.daysLeft} dia${w.daysLeft === 1 ? "" : "s"} com envio; dia sem envio não conta). Você pode enviar normalmente: o aquecimento só impede de passar do recomendado, para os e-mails não caírem em spam.`;
 }
 
-export function remainingToday(mb: MailboxLike, sentToday: number, now: Date): number {
-  return Math.max(0, effectiveLimit(mb, now) - sentToday);
+export function remainingToday(mb: MailboxLike, sentToday: number): number {
+  return Math.max(0, effectiveLimit(mb) - sentToday);
 }
 
 // Qual caixa manda este e-mail. Quem já conversa com uma caixa continua nela (a resposta sai do mesmo
@@ -70,10 +78,10 @@ export function remainingToday(mb: MailboxLike, sentToday: number, now: Date): n
 export function chooseMailbox<T extends MailboxLike>(
   mailboxes: T[],
   sentToday: (id: string) => number,
-  opts: { preferredId?: string | null; replied?: boolean; now: Date },
+  opts: { preferredId?: string | null; replied?: boolean },
 ): T | null {
   const active = mailboxes.filter((m) => m.status === "ACTIVE");
-  const room = (m: T) => remainingToday(m, sentToday(m.id), opts.now);
+  const room = (m: T) => remainingToday(m, sentToday(m.id));
   const preferred = opts.preferredId ? active.find((m) => m.id === opts.preferredId) : undefined;
   if (preferred && (opts.replied || room(preferred) > 0)) return preferred;
   const open = active.filter((m) => room(m) > 0).sort((a, b) => room(b) - room(a) || a.startedAt.getTime() - b.startedAt.getTime());
@@ -81,8 +89,8 @@ export function chooseMailbox<T extends MailboxLike>(
 }
 
 // Quantos e-mails novos ainda cabem hoje, somando as caixas ativas.
-export function totalRemainingToday(mailboxes: MailboxLike[], sentToday: (id: string) => number, now: Date): number {
-  return mailboxes.filter((m) => m.status === "ACTIVE").reduce((n, m) => n + remainingToday(m, sentToday(m.id), now), 0);
+export function totalRemainingToday(mailboxes: MailboxLike[], sentToday: (id: string) => number): number {
+  return mailboxes.filter((m) => m.status === "ACTIVE").reduce((n, m) => n + remainingToday(m, sentToday(m.id)), 0);
 }
 
 // ---------------------------------------------------------------------------
