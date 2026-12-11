@@ -139,9 +139,16 @@ function Pairing() {
     let timer: ReturnType<typeof setTimeout>;
     tries.current = 0;
     let autoReset = false;
+    let errors = 0;
     const tick = async () => {
-      const r = await check(true);
+      const r = await whatsappPairingState(true);
       if (stop) return;
+      // Uma falha de rede isolada não derruba a tela: só desiste depois de 3 seguidas.
+      if (r.state === "error" && ++errors < 3) {
+        timer = setTimeout(tick, 4000);
+        return;
+      }
+      setSt(r);
       if (r.state === "connected") {
         setAsking(false);
         router.refresh();
@@ -152,8 +159,10 @@ function Pairing() {
         setAsking(false);
         return;
       }
-      // Número desvinculado pelo celular: o QR nunca sai sem reiniciar. Reinicia sozinho, uma vez.
-      if (r.state === "waiting" && tries.current === 4 && !autoReset) {
+      errors = 0;
+      // Número desvinculado pelo celular: o QR nunca sai sem reiniciar. Reinicia sozinho, uma vez, só depois de
+      // ~1 minuto sem QR: antes disso a conexão ainda pode estar subindo, e reiniciar cedo derrubava o QR que vinha.
+      if (r.state === "waiting" && tries.current === 15 && !autoReset) {
         autoReset = true;
         await resetWhatsappNumber("switch");
         if (stop) return;

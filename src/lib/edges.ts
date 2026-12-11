@@ -80,6 +80,17 @@ export async function getIdentity(identityId: string) {
   return edgesFetch<EdgesIdentity>(`/identities/${identityId}`);
 }
 
+// Nome dado à identidade ao criá-la, antes de sabermos de quem é o LinkedIn.
+export const PLACEHOLDER_IDENTITY_NAME = "Cliente";
+
+// Renomeia a identidade (PUT /identities, não é ação: não gasta crédito). Usado para mostrar o dono do LinkedIn.
+export async function renameIdentity(identityId: string, name: string) {
+  return edgesFetch<EdgesIdentity>(`/identities/${identityId}`, {
+    method: "PUT",
+    body: JSON.stringify({ name, timezone: "America/Sao_Paulo" }),
+  });
+}
+
 export async function deleteIdentity(identityId: string) {
   return edgesFetch<Record<string, never>>(`/identities/${identityId}`, { method: "DELETE" });
 }
