@@ -1,7 +1,7 @@
 import type { Lead, MessageSender } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { markNeedsHuman } from "@/lib/handoff";
-import { extractThreadMessages, threadUrl, type EdgesConversation, type EdgesThreadMessage } from "@/lib/edges";
+import { extractThreadMessages, getIdentity, PLACEHOLDER_IDENTITY_NAME, renameIdentity, threadUrl, type EdgesConversation, type EdgesThreadMessage } from "@/lib/edges";
 import { syncLeadFromConversation } from "@/lib/leads";
 import { captureContactsSafely } from "@/lib/contactCapture";
 
@@ -109,6 +109,21 @@ export async function saveNewMessages(lead: Lead, messages: SyncedMessage[]): Pr
   return saved;
 }
 
+// Ajustes mostra o nome da identidade no Edges; ela nasce "Cliente". A primeira mensagem do dono da conta numa
+// conversa diz de quem é o LinkedIn conectado: renomeia uma vez (grátis) e não repete nesta instância.
+const namedIdentities = new Set<string>();
+async function nameIdentityAfterOwner(identityId: string, ownerName: string) {
+  if (namedIdentities.has(identityId)) return;
+  namedIdentities.add(identityId);
+  try {
+    const identity = await getIdentity(identityId);
+    if (identity.name === PLACEHOLDER_IDENTITY_NAME) await renameIdentity(identityId, ownerName);
+  } catch (err) {
+    namedIdentities.delete(identityId);
+    console.error("Não foi possível pôr o nome do dono na identidade do LinkedIn", err);
+  }
+}
+
 // Sincroniza uma conversa: lead, histórico de mensagens e se o agente deve agir.
 // O histórico completo só é buscado quando a última mensagem é nova — sem
 // novidade, nenhuma chamada extra (e nenhum crédito extra) na edges.run.
@@ -127,6 +142,8 @@ export async function syncConversation(conv: EdgesConversation, identityId: stri
       lead = await prisma.lead.update({ where: { id: lead.id }, data: { linkedinProfileId: leadProfileId } });
     }
     messages = toSyncedMessages(history, isFromLead);
+    const own = history.find((m) => !isFromLead(m) && m.first_name);
+    if (own) await nameIdentityAfterOwner(identityId, `${own.first_name} ${own.last_name ?? ""}`.trim());
   } catch (err) {
     // Sem o histórico, cai no comportamento antigo (só a última mensagem) em vez
     // de deixar a conversa sem sincronizar.

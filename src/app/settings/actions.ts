@@ -3,7 +3,7 @@
 import { getSession, requireSession } from "@/lib/session";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
-import { createIdentity, deleteIdentity, extractConnections, getIdentity } from "@/lib/edges";
+import { createIdentity, deleteIdentity, extractConnections, getIdentity, PLACEHOLDER_IDENTITY_NAME } from "@/lib/edges";
 import { linkedinProfileSlug } from "@/lib/linkedin";
 import { sendPush } from "@/lib/push";
 import { validFollowUp } from "@/lib/settings-ranges";
@@ -36,7 +36,7 @@ async function loginLink(fresh: boolean): Promise<string> {
     await deleteIdentity(settings.linkedinIdentityId).catch(() => {});
   }
 
-  const identity = await createIdentity("Cliente", "America/Sao_Paulo");
+  const identity = await createIdentity(PLACEHOLDER_IDENTITY_NAME, "America/Sao_Paulo");
   const link = identity.identity_login_links?.linkedin;
   await prisma.settings.update({
     where: { id: "singleton" },
