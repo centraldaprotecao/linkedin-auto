@@ -159,7 +159,8 @@ async function sendOpenings(identityId: string, settings: Settings, budget: Budg
       linkedinConnected: true,
       linkedinThreadId: null,
       messages: { none: { channel: "LINKEDIN" } },
-      NOT: { blockedChannels: { has: "LINKEDIN" } },
+      // Disparo de e-mail (área E-mail) não fala pelo LinkedIn.
+      NOT: [{ blockedChannels: { has: "LINKEDIN" } }, { campaign: { is: { emailOnly: true } } }],
       ...CAN_APPROACH,
       ...IN_ACTIVE_CAMPAIGN,
       ...OPEN_DRAFT_FILTER,
@@ -262,7 +263,7 @@ async function sendFirstContacts(settings: Settings, ready: { EMAIL: boolean; WH
   const leads = await prisma.lead.findMany({
     where: { status: "NEW", firstContactChannel: { in: ["EMAIL", "WHATSAPP"] }, messages: { none: {} }, ...CAN_APPROACH, ...IN_ACTIVE_CAMPAIGN, ...OPEN_DRAFT_FILTER },
     orderBy: { createdAt: "asc" },
-    include: { campaign: { select: { name: true, captureTitle: true } } },
+    include: { campaign: { select: { name: true, captureTitle: true, emailOnly: true } } },
   });
   const rules = parseExclusionList(settings.exclusionList);
   let sent = 0;
@@ -273,18 +274,22 @@ async function sendFirstContacts(settings: Settings, ready: { EMAIL: boolean; WH
     if (isExcluded({ ...lead, headline: lead.jobTitle }, rules)) continue;
     // Quem preencheu o formulário público pediu contato: a abertura agradece e dá sequência ao pedido.
     const formTitle = lead.source === "FORMULARIO" ? (lead.campaign?.captureTitle || lead.campaign?.name || "de contato") : undefined;
+    // Disparo da área E-mail: prospecção fria (a pessoa ainda não conhece o corretor).
+    const cold = !formTitle && Boolean(lead.campaign?.emailOnly) && channel === "EMAIL";
     try {
       const instructions = await instructionsFor(lead, settings, {
         task: formTitle
           ? `primeira mensagem (${channel === "EMAIL" ? "e-mail" : "WhatsApp"}) para quem preencheu o formulário "${formTitle}" pedindo contato`
-          : `primeira mensagem (${channel === "EMAIL" ? "e-mail" : "WhatsApp"}) para um contato que o corretor adicionou, por indicação ou conhecido`,
+          : cold
+            ? "primeira mensagem (e-mail) de prospecção para quem ainda não conhece o corretor"
+            : `primeira mensagem (${channel === "EMAIL" ? "e-mail" : "WhatsApp"}) para um contato que o corretor adicionou, por indicação ou conhecido`,
       });
       const initial = await initialStep(lead.campaignId);
-      const content = initial ? (await renderStep(initial, lead, channel, instructions, [])).text : await generateFirstContact(instructions, lead, channel, { formTitle });
+      const content = initial ? (await renderStep(initial, lead, channel, instructions, [])).text : await generateFirstContact(instructions, lead, channel, { formTitle, cold });
       await deliver(lead, channel, content, {
         subject: channel === "EMAIL" ? `Tudo bem, ${lead.firstName ?? ""}?`.replace(" ?", "?") : undefined,
         kind: "FIRST_CONTACT",
-        reason: formTitle ? `Primeiro contato por ${channel === "EMAIL" ? "e-mail" : "WhatsApp"} (a pessoa pediu pelo formulário).` : `Primeiro contato por ${channel === "EMAIL" ? "e-mail" : "WhatsApp"} (você pediu).`,
+        reason: formTitle ? `Primeiro contato por ${channel === "EMAIL" ? "e-mail" : "WhatsApp"} (a pessoa pediu pelo formulário).` : cold ? `Primeiro e-mail do disparo "${lead.campaign?.name ?? ""}".` : `Primeiro contato por ${channel === "EMAIL" ? "e-mail" : "WhatsApp"} (você pediu).`,
         approval: settings.approvalMode,
         effects: {
           status: "WAITING_REPLY",
@@ -359,7 +364,7 @@ async function sendFollowUps(
       },
       include: {
         messages: { orderBy: { deliveredAt: "desc" }, take: 1 },
-        campaign: { select: { followUpMaxCount: true, followUpDelayHours: true } },
+        campaign: { select: { followUpMaxCount: true, followUpDelayHours: true, emailOnly: true } },
       },
     })
   ).map((l) => ({ ...l, rule: followUpRuleFor(l, l.campaign, settings) }));
@@ -396,9 +401,11 @@ async function sendFollowUps(
     if (budget.total <= 0) continue;
 
     const available: MessageChannel[] = [];
-    if (identityId && lead.linkedinConnected && budget.LINKEDIN > 0) available.push("LINKEDIN");
+    // Disparo de e-mail: as retomadas também só por e-mail.
+    const emailOnly = Boolean(lead.campaign?.emailOnly);
+    if (!emailOnly && identityId && lead.linkedinConnected && budget.LINKEDIN > 0) available.push("LINKEDIN");
     if (emailReady && lead.email && !lead.emailBouncedAt && budget.EMAIL > 0) available.push("EMAIL");
-    if (whatsappReady && lead.phone && budget.WHATSAPP > 0 && showedInterest(lead, history)) available.push("WHATSAPP");
+    if (!emailOnly && whatsappReady && lead.phone && budget.WHATSAPP > 0 && showedInterest(lead, history)) available.push("WHATSAPP");
     // Canais que a pessoa bloqueou saem; havendo canal preferido disponível, é o único tentado.
     const options = usableChannels(lead, available);
     // Nenhum canal disponível agora (limite do dia, LinkedIn desconectado...): tenta na próxima rodada.

@@ -5,9 +5,6 @@ import { emailsSentToday, messagesSentToday, whatsappSentToday } from "@/lib/lim
 import { deskcommConfigOf, whatsappLiveStatus } from "@/lib/deskcomm";
 import { emailLeftToday, withSendDays } from "@/lib/mailboxes";
 import { warmupInfo, warmupMessage } from "@/lib/mailboxPolicy";
-import { emailHealth } from "@/lib/emailHealth";
-import { EmailHealthList } from "./EmailHealthList";
-import { AddMailboxForm } from "./AddMailboxForm";
 import { pushPublicKey } from "@/lib/push";
 import { DEFAULT_REMINDERS } from "@/lib/meetingReminders";
 import { googleConfigured } from "@/lib/gmail";
@@ -17,7 +14,6 @@ import { ChannelBadge, type ChannelKey } from "@/components/ChannelBadge";
 import { IconChevronRight } from "@/components/Icons";
 import { logout } from "../actions";
 import { WhatsappCard } from "../channels/WhatsappCard";
-import { EmailChannelOptions } from "../channels/EmailChannelOptions";
 import { LinkedinCard, linkedinStatus } from "../channels/LinkedinCard";
 import { GoogleCard } from "./GoogleCard";
 import { RefreshPhotosButton } from "./RefreshPhotosButton";
@@ -121,6 +117,7 @@ export default async function SettingsPage({ searchParams }: PageProps<"/setting
 
       <nav className="set only-mobile" aria-label="Outras áreas">
         <LinkRow href="/campaigns" title="Campanhas" sub="Grupos de pessoas com uma oferta" />
+        <LinkRow href="/email" title="E-mail" sub="Disparos de prospecção, caixas de envio e resultados" />
         <LinkRow href="/assistente" title="Assistente" sub="Jeito de escrever, voz, quem ele aborda e o que passa por você" />
       </nav>
 
@@ -156,26 +153,14 @@ export default async function SettingsPage({ searchParams }: PageProps<"/setting
             }
             tag={activeBoxes > 0 ? (boxProblems > 0 ? { label: "Atenção", cls: "tg-stop" } : ok) : off}
           >
-            {activeBoxes > 0 ? (
-              <>
-                <p className="hint">
-                  O e-mail da prospecção sai por {activeBoxes === 1 ? "uma caixa de envio" : "caixas de envio"} própria{activeBoxes === 1 ? "" : "s"}, em rodízio, com limite diário que sobe aos poucos.
-                  {boxProblems > 0 && " Alguma caixa está com problema: avise o suporte."}
-                </p>
-                {warmup && <p className="note note-warn" role="status">{warmupMessage(warmup)}</p>}
-                <EmailHealthList boxes={await emailHealth()} />
-                <EmailChannelOptions enabled={settings.emailChannelEnabled} dailyLimit={settings.dailyEmailLimit} fallbackDays={settings.emailInviteFallbackDays} />
-                <p className="hint">
-                  Hoje: {emailToday} enviados, ainda cabem {emailLeft} · últimos 7 dias: {openedWeek} de {sentWeek} abertos
-                </p>
-                <AddMailboxForm />
-              </>
-            ) : (
-              <>
-                <p className="hint">O e-mail da prospecção sai por uma caixa só para isso, separada da sua conta pessoal, para proteger a entrega. Conecte a caixa abaixo.</p>
-                <AddMailboxForm />
-              </>
-            )}
+            <p className="hint">
+              {activeBoxes > 0 ? `Hoje: ${emailToday} enviados, ainda cabem ${emailLeft}.` : "O e-mail da prospecção sai por uma caixa só para isso, separada da sua conta pessoal."}
+              {boxProblems > 0 && " Alguma caixa está com problema."}
+              {warmup && ` ${warmupMessage(warmup)}`}
+            </p>
+            <Link href="/email" className="btn-line btn-sm" style={{ alignSelf: "flex-start" }}>
+              {activeBoxes > 0 ? "Abrir a área E-mail (caixas, disparos e resultados)" : "Conectar uma caixa na área E-mail"}
+            </Link>
           </Row>
           <Row
             id="whatsapp"
