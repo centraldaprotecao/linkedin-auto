@@ -613,12 +613,12 @@ enum MailboxStatus {
 // Caixa de e-mail usada na prospecção (várias, em rodízio). Cada uma tem limite por dia que
 // sobe aos poucos (aquecimento), pra proteger a reputação do domínio.
 model Mailbox {
-  id              String        @id @default(cuid())
-  createdAt       DateTime      @default(now())
-  address         String        @unique
+  id              String          @id @default(cuid())
+  createdAt       DateTime        @default(now())
+  address         String          @unique
   // Nome que aparece no "De:" (vazio = nome da assistente ou do corretor).
   displayName     String?
-  status          MailboxStatus @default(ACTIVE)
+  status          MailboxStatus   @default(ACTIVE)
   smtpHost        String
   smtpPort        Int
   smtpSecure      Boolean
@@ -628,20 +628,21 @@ model Mailbox {
   // Senha guardada cifrada (ver lib/secretBox.ts).
   passwordEnc     String
   // Teto de e-mails por dia depois do aquecimento.
-  dailyLimit      Int           @default(30)
+  dailyLimit      Int             @default(30)
   // Dia em que a caixa começou a enviar: o limite do dia sobe a partir dele.
-  startedAt       DateTime      @default(now())
+  startedAt       DateTime        @default(now())
   // Leitura da caixa de entrada (IMAP): até onde já foi lida.
   imapLastUid     Int?
   imapUidValidity String?
-  bounces         Int           @default(0)
+  bounces         Int             @default(0)
   // Envios que o servidor de destino bloqueou (reputação, spam, autenticação): sinal de saúde da caixa, não de endereço ruim.
-  blockedBounces  Int           @default(0)
+  blockedBounces  Int             @default(0)
   lastBlockedAt   DateTime?
   lastCheckedAt   DateTime?
   lastError       String?
   lastErrorAt     DateTime?
   messages        Message[]
+  warmupMessages  WarmupMessage[]
 
   // Dono do dado: todo registro pertence a um cliente. O valor vem do filtro central (src/lib/prisma.ts); o padrão vazio só existe para o código antigo continuar compilando e falha na chave estrangeira se o filtro for esquivado.
   clientId String @default("")
@@ -650,17 +651,66 @@ model Mailbox {
   @@index([clientId])
 }
 
+// Conta parceira do aquecimento: recebe os e-mails de aquecimento das caixas de envio, tira do spam,
+// marca como lido e com estrela e responde parte deles. Nunca fala com contatos e nunca prospecta.
+model WarmupPartner {
+  id            String          @id @default(cuid())
+  createdAt     DateTime        @default(now())
+  address       String
+  smtpHost      String
+  smtpPort      Int
+  smtpSecure    Boolean
+  imapHost      String
+  imapPort      Int
+  imapSecure    Boolean
+  // Senha guardada cifrada (ver lib/secretBox.ts).
+  passwordEnc   String
+  lastCheckedAt DateTime?
+  lastError     String?
+  lastErrorAt   DateTime?
+  messages      WarmupMessage[]
+
+  clientId String @default("")
+  client   Client @relation(fields: [clientId], references: [id], onDelete: Cascade)
+
+  @@unique([clientId, address])
+  @@index([clientId])
+}
+
+// E-mail de aquecimento enviado por uma caixa de envio para uma conta parceira. Conta como dia com envio da caixa.
+model WarmupMessage {
+  id             String         @id @default(cuid())
+  sentAt         DateTime       @default(now())
+  mailbox        Mailbox        @relation(fields: [mailboxId], references: [id], onDelete: Cascade)
+  mailboxId      String
+  partner        WarmupPartner? @relation(fields: [partnerId], references: [id], onDelete: SetNull)
+  partnerId      String?
+  subject        String
+  emailMessageId String
+  // Achado na parceira (e se estava no spam), e quando a parceira respondeu.
+  foundAt        DateTime?
+  inSpam         Boolean?
+  repliedAt      DateTime?
+
+  clientId String @default("")
+  client   Client @relation(fields: [clientId], references: [id], onDelete: Cascade)
+
+  @@index([clientId])
+  @@index([mailboxId, sentAt])
+  @@index([partnerId, foundAt])
+}
+
 // Acesso individual ao painel (cada pessoa entra com o próprio login e a própria senha).
 // A senha nasce de um link de convite gerado no /admin: ninguém digita a senha de outra pessoa.
 model PanelUser {
-  id           String   @id @default(cuid())
-  createdAt    DateTime @default(now())
-  name         String
+  id                String    @id @default(cuid())
+  createdAt         DateTime  @default(now())
+  name              String
   // Nome de entrada (ex.: "maria"), sempre em minúsculas e sem acento.
-  login        String   @unique
+  login             String    @unique
   // scrypt$sal$hash; nulo até a pessoa abrir o link de convite e escolher a senha.
-  passwordHash String?
-  active       Boolean  @default(true)
+  passwordHash      String?
+  active            Boolean   @default(true)
   // "Sair" grava a hora aqui: cookies emitidos antes dela deixam de valer (em todos os aparelhos).
   sessionsValidFrom DateTime?
 
@@ -796,4 +846,6 @@ model Client {
   leadStageEvents   LeadStageEvent[]
   leadTasks         LeadTask[]
   aiUsages          AiUsage[]
+  warmupPartners    WarmupPartner[]
+  warmupMessages    WarmupMessage[]
 }

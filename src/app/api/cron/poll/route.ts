@@ -13,6 +13,7 @@ import { syncWhatsapp } from "@/lib/whatsappSync";
 import { deskcommConfigOf } from "@/lib/deskcomm";
 import { maybeSendDailySummary } from "@/lib/dailySummary";
 import { recordSyncRound } from "@/lib/syncReport";
+import { runWarmup } from "@/lib/warmup";
 
 // Geração de texto + envio por lead somam alguns segundos; a parte proativa é
 // limitada por rodada (ver lib/followup.ts), mas o padrão da função é curto.
@@ -148,6 +149,17 @@ async function pollClient() {
     proactive = { error: err instanceof Error ? err.message : "erro desconhecido" };
   }
 
+  // Aquecimento das caixas de e-mail (depois da prospecção: completa o que ela não mandou no dia).
+  // Roda mesmo com a automação pausada: não fala com contatos.
+  let warmup;
+  try {
+    warmup = await runWarmup();
+    if (warmup.sent || warmup.found || warmup.replied) console.log(`[poll] Aquecimento: enviados ${warmup.sent}, achados ${warmup.found} (${warmup.inSpam} no spam), respondidos ${warmup.replied}`);
+  } catch (err) {
+    console.error("Falha no aquecimento", err);
+    warmup = { error: err instanceof Error ? err.message : "erro desconhecido" };
+  }
+
   // Fim do expediente: resumo do dia (uma vez por dia).
   let summary;
   try {
@@ -166,5 +178,5 @@ async function pollClient() {
     linkedin: linkedinError,
   }).catch((err) => console.error("Falha ao registrar o resultado da rodada", err));
 
-  return { summary, email, whatsapp, linkedin: identityId ? "conectado" : "não conectado", updatedLeads, newIncomingMessages, fallbacks, failed, proactive };
+  return { summary, email, whatsapp, linkedin: identityId ? "conectado" : "não conectado", updatedLeads, newIncomingMessages, fallbacks, failed, proactive, warmup };
 }

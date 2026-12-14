@@ -3,8 +3,8 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { StatusBadge } from "@/components/Badges";
 import { pageAdmin } from "@/lib/session";
-import { clientStatus, getClient, getWhatsapp, listMailboxes, listUsers } from "@/lib/sistema";
-import { MailboxesPanel, WhatsappPanel } from "./Integrations";
+import { clientStatus, getClient, getWarmup, getWhatsapp, listMailboxes, listUsers } from "@/lib/sistema";
+import { MailboxesPanel, WarmupPanel, WhatsappPanel } from "./Integrations";
 import { ClientForm, RunNowButton, StatusButton, UsersPanel } from "./Panels";
 
 export const dynamic = "force-dynamic";
@@ -56,6 +56,11 @@ async function WhatsappSection({ id, name }: { id: string; name: string }) {
 async function MailboxesSection({ id, name, planLimit }: { id: string; name: string; planLimit: number | null | undefined }) {
   const r = await listMailboxes(id);
   return r.ok ? <MailboxesPanel clientId={id} clientName={name} mailboxes={r.data.mailboxes} planLimit={planLimit} /> : <p className="notice err" role="alert">Caixas: {r.error}</p>;
+}
+
+async function WarmupSection({ id, name }: { id: string; name: string }) {
+  const r = await getWarmup(id);
+  return r.ok ? <WarmupPanel clientId={id} clientName={name} warmup={r.data} /> : <p className="notice err" role="alert">Aquecimento: {r.error}</p>;
 }
 
 export default async function ClientPage({ params }: { params: Promise<{ id: string }> }) {
@@ -125,6 +130,10 @@ export default async function ClientPage({ params }: { params: Promise<{ id: str
           <MailboxesSection id={client.id} name={client.name} planLimit={client.plan?.mailboxes} />
         </Suspense>
       </div>
+
+      <Suspense fallback={<p className="muted">Carregando o aquecimento…</p>}>
+        <WarmupSection id={client.id} name={client.name} />
+      </Suspense>
 
       <div className="grid">
         <ClientForm id={client.id} name={client.name} plan={client.plan} />

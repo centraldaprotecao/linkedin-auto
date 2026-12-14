@@ -28,6 +28,12 @@ async function saveEmails(all: (IncomingEmail & { mailbox?: MailboxEmail["mailbo
     if (e.mailbox && (await handleBounceEmail(e as MailboxEmail))) continue;
     emails.push(e);
   }
+  // Resposta de conta parceira a e-mail de aquecimento: não é conversa (a pasta "Aquecimento" recebe depois).
+  const replyIds = emails.map((e) => e.inReplyTo).filter((x): x is string => Boolean(x));
+  if (replyIds.length) {
+    const warm = new Set((await prisma.warmupMessage.findMany({ where: { emailMessageId: { in: replyIds } }, select: { emailMessageId: true } })).map((w) => w.emailMessageId));
+    if (warm.size) emails.splice(0, emails.length, ...emails.filter((e) => !(e.inReplyTo && warm.has(e.inReplyTo))));
+  }
   if (emails.length === 0) return { read: 0, saved: 0, leads: [] };
 
   const addresses = [...new Set(emails.map((e) => e.from))];

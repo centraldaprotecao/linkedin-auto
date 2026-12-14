@@ -125,3 +125,23 @@ const mailboxPost = async (id: string, body: Record<string, unknown>): Promise<R
 export const addMailbox = (id: string, m: MailboxInput) => mailboxPost(id, { action: "add", ...m });
 export const testMailbox = (id: string, mailboxId: string) => mailboxPost(id, { action: "test", id: mailboxId });
 export const setMailbox = (id: string, mailboxId: string, action: "pause" | "resume" | "retire") => mailboxPost(id, { action, id: mailboxId });
+
+// ---- Aquecimento (contas parceiras) ----
+export interface WarmupStatsView {
+  sent: number;
+  found: number;
+  inSpam: number;
+  replied: number;
+}
+export interface WarmupView {
+  partners: { id: string; address: string; lastCheckedAt: string | null; lastError: string | null; stats: WarmupStatsView }[];
+  mailboxes: { id: string; address: string; stats: WarmupStatsView }[];
+}
+export const getWarmup = (id: string) => call<WarmupView>(`/api/ops/warmup${q(id)}`);
+const warmupPost = async (id: string, body: Record<string, unknown>): Promise<Result<Record<string, never>>> => {
+  const r = await call<{ error?: string }>(`/api/ops/warmup${q(id)}`, { method: "POST", body: JSON.stringify(body) }, 60_000);
+  if (!r.ok) return r;
+  return r.data.error ? { ok: false, error: r.data.error } : { ok: true, data: {} };
+};
+export const addWarmupPartner = (id: string, address: string, password: string) => warmupPost(id, { action: "add", address, password });
+export const removeWarmupPartner = (id: string, partnerId: string) => warmupPost(id, { action: "remove", id: partnerId });

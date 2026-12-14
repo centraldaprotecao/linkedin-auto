@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { audit } from "@/lib/audit";
 import { readPlan } from "@/lib/forms";
 import { requireAdmin } from "@/lib/session";
-import { addMailbox, addUser, removeWhatsappKey, runNow, setMailbox, setUserActive, setWhatsappKey, testMailbox, updateClient, userInviteLink } from "@/lib/sistema";
+import { addMailbox, addUser, addWarmupPartner, removeWarmupPartner, removeWhatsappKey, runNow, setMailbox, setUserActive, setWhatsappKey, testMailbox, updateClient, userInviteLink } from "@/lib/sistema";
 
 export type FormState = { error?: string; ok?: string; link?: string; for?: string } | undefined;
 
@@ -121,5 +121,24 @@ export async function setMailboxAction(id: string, clientName: string, mailboxId
   const r = await setMailbox(id, mailboxId, action);
   if (!r.ok) throw new Error(r.error);
   await audit(admin, action === "pause" ? "Pausou uma caixa de envio" : action === "resume" ? "Reativou uma caixa de envio" : "Aposentou uma caixa de envio", clientName, address);
+  revalidatePath(`/clientes/${id}`);
+}
+
+// ---- Aquecimento ----
+export async function addWarmupPartnerAction(id: string, clientName: string, _prev: FormState, form: FormData): Promise<FormState> {
+  const admin = await requireAdmin();
+  const address = String(form.get("address") ?? "").trim();
+  const r = await addWarmupPartner(id, address, String(form.get("password") ?? ""));
+  if (!r.ok) return { error: r.error };
+  await audit(admin, "Cadastrou uma conta parceira do aquecimento", clientName, address.toLowerCase());
+  revalidatePath(`/clientes/${id}`);
+  return { ok: "Conta conferida (envio e leitura) e cadastrada. O aquecimento começa na próxima rodada do robô." };
+}
+
+export async function removeWarmupPartnerAction(id: string, clientName: string, partnerId: string, address: string): Promise<void> {
+  const admin = await requireAdmin();
+  const r = await removeWarmupPartner(id, partnerId);
+  if (!r.ok) throw new Error(r.error);
+  await audit(admin, "Removeu uma conta parceira do aquecimento", clientName, address);
   revalidatePath(`/clientes/${id}`);
 }

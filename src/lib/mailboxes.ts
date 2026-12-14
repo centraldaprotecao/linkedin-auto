@@ -37,13 +37,18 @@ export async function withSendDays<T extends { id: string; dailyLimit: number }>
   const before = startOfDaySP(now);
   return Promise.all(
     boxes.map(async (mb) => {
-      const rows = await db.message.findMany({
-        where: { channel: "EMAIL", sender: { not: "LEAD" }, mailboxId: mb.id, createdAt: { lt: before } },
-        select: { createdAt: true },
-        orderBy: { createdAt: "asc" },
-        take: 2000,
-      });
-      return { ...mb, sendDays: Math.min(rampDays(mb.dailyLimit), countSendDays(rows.map((r) => r.createdAt), now)) };
+      // Conta o e-mail da prospecção e o de aquecimento: os dois constroem a reputação da caixa.
+      const [rows, warm] = await Promise.all([
+        db.message.findMany({
+          where: { channel: "EMAIL", sender: { not: "LEAD" }, mailboxId: mb.id, createdAt: { lt: before } },
+          select: { createdAt: true },
+          orderBy: { createdAt: "asc" },
+          take: 2000,
+        }),
+        db.warmupMessage.findMany({ where: { mailboxId: mb.id, sentAt: { lt: before } }, select: { sentAt: true }, orderBy: { sentAt: "asc" }, take: 2000 }),
+      ]);
+      const dates = [...rows.map((r) => r.createdAt), ...warm.map((w) => w.sentAt)];
+      return { ...mb, sendDays: Math.min(rampDays(mb.dailyLimit), countSendDays(dates, now)) };
     }),
   );
 }
