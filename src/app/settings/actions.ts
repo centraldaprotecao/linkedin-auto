@@ -289,5 +289,6 @@ export async function addMyMailbox(_prev: unknown, form: FormData): Promise<{ ok
   });
   if (r.error) return { error: r.error };
   revalidatePath("/settings");
+  revalidatePath("/email");
   return { ok: "Caixa conectada. Ela começa a esquentar hoje: o limite de envios sobe aos poucos." };
 }

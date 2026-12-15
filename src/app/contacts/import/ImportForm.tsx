@@ -14,10 +14,10 @@ const FIRST: { id: ImportFirstContact; label: string; hint: string }[] = [
 ];
 
 // Importa uma planilha de contatos: primeiro confere (sem salvar nada), depois importa.
-export function ImportForm({ campaigns }: { campaigns: { id: string; name: string }[] }) {
+export function ImportForm({ campaigns, initialCampaignId = "" }: { campaigns: { id: string; name: string }[]; initialCampaignId?: string }) {
   const [text, setText] = useState("");
   const [fileName, setFileName] = useState<string | null>(null);
-  const [campaignId, setCampaignId] = useState("");
+  const [campaignId, setCampaignId] = useState(initialCampaignId);
   const [first, setFirst] = useState<ImportFirstContact>("EMAIL");
   const [override, setOverride] = useState<(Field | "")[] | null>(null);
   const [fileError, setFileError] = useState<string | null>(null);

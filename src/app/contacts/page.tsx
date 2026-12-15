@@ -92,7 +92,7 @@ export default async function ContactsPage({ searchParams }: PageProps<"/contact
                 ready={{ LINKEDIN: Boolean(identity) && !settings.linkedinNeedsReconnect, EMAIL: email, WHATSAPP: deskcommConfigOf(settings) !== null }}
               />
             ),
-            planilha: <ImportForm campaigns={simpleCampaigns} />,
+            planilha: <ImportForm campaigns={simpleCampaigns} initialCampaignId={initialCampaignId} />,
           }}
         />
       </ProspectProvider>

@@ -175,6 +175,8 @@ model Campaign {
   // Revisão de campanha nova (Settings.campaignReview): liberada antes do prazo
   // pelo corretor. Sem isso, sai da revisão sozinha (dias E mensagens).
   reviewReleasedAt   DateTime?
+  // Disparo da área E-mail: prospecção só por e-mail (primeiro contato frio, retomadas por e-mail, nada no LinkedIn).
+  emailOnly          Boolean         @default(false)
   // Formulário público de captação (link e QR Code): quem preenche entra nesta campanha, com consentimento registrado.
   captureOn          Boolean         @default(false)
   captureSlug        String?         @unique
