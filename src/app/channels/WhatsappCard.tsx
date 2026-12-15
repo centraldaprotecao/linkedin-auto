@@ -181,7 +181,9 @@ function Pairing() {
     return (
       <div className="setting" style={{ padding: 0 }}>
         <div className="setting-text">
-          <b>Verificando…</b>
+          <b className="row" style={{ gap: 8 }} role="status">
+            <span className="spinner" aria-hidden="true" /> Verificando…
+          </b>
         </div>
       </div>
     );
@@ -290,7 +292,12 @@ function Pairing() {
             <img src={`data:image/png;base64,${st.qr}`} alt="QR Code para conectar o WhatsApp" width={220} height={220} style={{ background: "#fff", padding: 12, borderRadius: 8 }} />
           ) : (
             <>
-              <p>Gerando o QR Code… aguarde alguns segundos.</p>
+              {/* Ocupa o lugar do QR enquanto ele não chega: mostra que está trabalhando. */}
+              <div className="qr-wait skeleton" role="status" aria-live="polite">
+                <span className="spinner" aria-hidden="true" />
+                <span>Gerando o QR Code…</span>
+              </div>
+              <p>Aguarde alguns segundos, não precisa clicar de novo.</p>
               {slow && (
                 <>
                   <p>Está demorando mais que o normal. Reiniciar a conexão costuma resolver (é o caso de um número que foi desvinculado pelo celular).</p>

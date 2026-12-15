@@ -205,6 +205,26 @@ button:disabled {
   animation: pulse-bg 1.4s ease-in-out infinite;
 }
 
+/* Lugar do QR Code do WhatsApp enquanto ele é gerado (mesmo tamanho do QR, para a tela não pular). */
+.qr-wait {
+  width: 244px;
+  height: 244px;
+  border: 1px dashed var(--border-strong);
+  border-radius: 8px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  font-size: 13px;
+}
+
+.qr-wait .spinner {
+  width: 32px;
+  height: 32px;
+  border-width: 3px;
+}
+
 @keyframes pulse-bg {
   50% {
     opacity: 0.5;
