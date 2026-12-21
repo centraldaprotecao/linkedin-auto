@@ -55,6 +55,12 @@ export function conversationIdOf(rawBody: string): string | null {
   }
 }
 
+// "Marcos de Assis" -> primeiro nome e o resto (null quando não há).
+export function splitName(name: string | null): { first: string | null; last: string | null } {
+  const [first, ...rest] = (name ?? "").split(/\s+/).filter(Boolean);
+  return { first: first ?? null, last: rest.join(" ") || null };
+}
+
 // Nome do contato no aviso (data.contact.display_name ou name), se o Deskcomm mandou.
 export function contactNameOf(rawBody: string): string | null {
   try {

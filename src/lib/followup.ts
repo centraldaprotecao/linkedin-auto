@@ -572,6 +572,9 @@ async function sendCadenceSteps(
   return { sent, lost };
 }
 
+// Mensagem que acabou de chegar ainda está com o aviso instantâneo do WhatsApp (que vive até 120 s): só entra aqui depois disso.
+const PENDING_GRACE_MS = 3 * 60 * 1000;
+
 // Lead escreveu fora do horário: a resposta não saiu na hora (ver cron). Aqui,
 // já dentro da janela, a IA responde quem está esperando — a última mensagem
 // da conversa é do lead e ninguém respondeu ainda.
@@ -581,7 +584,7 @@ async function answerPendingReplies(identityId: string | null): Promise<number> 
     include: { messages: { orderBy: { deliveredAt: "desc" }, take: 1 } },
   });
   const pending = leads
-    .filter((l) => l.messages[0]?.sender === "LEAD")
+    .filter((l) => l.messages[0]?.sender === "LEAD" && Date.now() - l.messages[0].createdAt.getTime() > PENDING_GRACE_MS)
     // Sem LinkedIn conectado, só dá pra responder quem escreveu por e-mail.
     .filter((l) => identityId || l.messages[0].channel !== "LINKEDIN")
     .slice(0, MAX_PROACTIVE_PER_RUN);

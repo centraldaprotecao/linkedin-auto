@@ -24,10 +24,12 @@ async function createOnce(data: Prisma.MessageUncheckedCreateInput): Promise<boo
 // O que o corretor respondeu direto no Deskcomm entra como "você".
 // Áudio, foto e vídeo do lead viram texto (transcrição/descrição) pra secretária entender.
 // Devolve os leads que escreveram, pra secretária responder. Com `only`, lê só aquela conversa
-// (o aviso instantâneo do Deskcomm); `waiting` conta conversas com mídia ainda sendo guardada.
-export async function syncWhatsapp(only?: string): Promise<{ checked: number; saved: number; leads: Lead[]; waiting: number }> {
+// (o aviso instantâneo do Deskcomm); `waiting` conta conversas com mídia ainda sendo guardada;
+// `savedIds` são as mensagens de lead que ESTA leitura gravou (ver handleIncomingMessage).
+export async function syncWhatsapp(only?: string): Promise<{ checked: number; saved: number; leads: Lead[]; waiting: number; savedIds: Set<string> }> {
+  const savedIds = new Set<string>();
   const tracked = await prisma.lead.findMany({ where: { whatsappConversationId: only ?? { not: null } } });
-  if (!tracked.length) return { checked: 0, saved: 0, leads: [], waiting: 0 };
+  if (!tracked.length) return { checked: 0, saved: 0, leads: [], waiting: 0, savedIds };
   let waiting = 0;
   const byConversation = new Map(tracked.map((l) => [l.whatsappConversationId!, l]));
   const updates = await fetchWhatsappUpdates(new Map(tracked.map((l) => [l.whatsappConversationId!, l.whatsappLastAt])), only);
@@ -77,6 +79,7 @@ export async function syncWhatsapp(only?: string): Promise<{ checked: number; sa
         if (await createOnce({ leadId: lead.id, sender: "LEAD", channel: "WHATSAPP", content: plan.text, whatsappMessageId: m.id, deliveredAt: at })) {
           saved++;
           leadWrote = true;
+          savedIds.add(m.id);
           await captureContactsSafely(lead.id, plan.text);
         }
       } else if (plan.action === "media") {
@@ -95,6 +98,7 @@ export async function syncWhatsapp(only?: string): Promise<{ checked: number; sa
           if (created) {
             saved++;
             leadWrote = true;
+            savedIds.add(m.id);
           }
         } else {
           unsupported = `${plan.kind === "audio" ? "um áudio" : plan.kind === "image" ? "uma foto" : "um vídeo"} que não consegui entender (${r.reason})`;
@@ -130,5 +134,5 @@ export async function syncWhatsapp(only?: string): Promise<{ checked: number; sa
       wrote.set(lead.id, updated);
     }
   }
-  return { checked: updates.length, saved, leads: [...wrote.values()], waiting };
+  return { checked: updates.length, saved, leads: [...wrote.values()], waiting, savedIds };
 }

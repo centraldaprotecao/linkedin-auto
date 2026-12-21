@@ -16,7 +16,9 @@ import { publicBaseUrl } from "@/lib/voice/outgoingAudio";
 // Chamado depois que uma mensagem nova do lead é gravada no banco.
 // Decide: responder automaticamente (no MESMO canal em que ele escreveu), ou
 // marcar NEEDS_HUMAN com o motivo certo.
-async function handleIncomingMessageImpl(lead: Lead, identityId: string | null) {
+// savedIds: ids (do WhatsApp) que quem chamou acabou de gravar. Cada mensagem é gravada por uma leitura só, então
+// só quem gravou a MAIS NOVA responde: três mensagens seguidas geram uma resposta, com a conversa inteira à vista.
+async function handleIncomingMessageImpl(lead: Lead, identityId: string | null, opts: { savedIds?: ReadonlySet<string> } = {}) {
   const settings = await prisma.settings.findUniqueOrThrow({ where: { id: "singleton" } });
 
   // O lead escreveu: qualquer mensagem que esperava aprovação ficou velha.
@@ -48,7 +50,7 @@ async function handleIncomingMessageImpl(lead: Lead, identityId: string | null) 
     prisma.message.findMany({
       where: { leadId: lead.id },
       orderBy: { deliveredAt: "asc" },
-      select: { sender: true, content: true, deliveredAt: true, channel: true, openToken: true, openCount: true, mediaKind: true },
+      select: { id: true, sender: true, content: true, deliveredAt: true, channel: true, openToken: true, openCount: true, mediaKind: true },
     }),
     lead.campaignId ? prisma.campaign.findUnique({ where: { id: lead.campaignId }, select: { name: true } }) : null,
   ]);
@@ -93,6 +95,20 @@ async function handleIncomingMessageImpl(lead: Lead, identityId: string | null) 
     !(settings.assistantName?.trim() && isOwnVoice(voice)) &&
     decideAudio({ settings: voice, channel, inboundKind: lastInbound?.mediaKind, serviceReady: voiceServiceReady(voice) && Boolean(publicBaseUrl()) });
 
+  // Chegou outra mensagem (ou o corretor respondeu) enquanto a IA escrevia? Esta resposta ficou velha: quem gravou a nova cuida.
+  const known = new Set(history.map((m) => m.id));
+  const superseded = async () => {
+    const newest = await prisma.message.findFirst({
+      where: { leadId: lead.id, sender: { not: "AGENT" } },
+      orderBy: [{ deliveredAt: "desc" }, { id: "desc" }],
+      select: { id: true, whatsappMessageId: true },
+    });
+    if (!newest) return false;
+    const stale = opts.savedIds ? !opts.savedIds.has(newest.whatsappMessageId ?? "") : !known.has(newest.id);
+    if (stale) console.log(`[agente] lead=${lead.id} resposta descartada: a conversa andou enquanto a IA escrevia`);
+    return stale;
+  };
+
   let decision;
   try {
     decision = await decideResponse({
@@ -109,9 +125,12 @@ async function handleIncomingMessageImpl(lead: Lead, identityId: string | null) 
         `tokens=${decision.usage.inputTokens}/${decision.usage.outputTokens} análise=(${JSON.stringify(decision.analysis).length} caracteres, não gravada nos logs)`,
     );
   } catch (err) {
+    if (await superseded()) return;
     await markNeedsHuman(lead.id, `Falha no agente de IA: ${err instanceof Error ? err.message : "erro desconhecido"}`);
     return;
   }
+
+  if (await superseded()) return;
 
   if (decision.action === "handoff") {
     await markNeedsHuman(lead.id, decision.reason, { silent: decision.silent, urgent: decision.urgent });

@@ -53,6 +53,9 @@ export function nousClient() {
   return new OpenAI({
     apiKey,
     baseURL: process.env.NOUS_BASE_URL || "https://inference-api.nousresearch.com/v1",
+    // O padrão da biblioteca (10 min, 2 repetições) passa do limite da função (120 s): uma chamada travada matava a rodada inteira.
+    timeout: Number(process.env.NOUS_TIMEOUT_MS) || 45_000,
+    maxRetries: 1,
   });
 }
 

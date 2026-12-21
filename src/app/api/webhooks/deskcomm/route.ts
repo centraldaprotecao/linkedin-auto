@@ -2,7 +2,7 @@ import { after, NextResponse } from "next/server";
 import { prisma, prismaSystem } from "@/lib/prisma";
 import { runAsClient } from "@/lib/tenant";
 import { secretMatches } from "@/lib/auth";
-import { contactNameOf, contactPhoneOf, conversationIdOf, samePhone, verifyDeskcommSignature } from "@/lib/deskcommWebhook";
+import { contactNameOf, contactPhoneOf, conversationIdOf, samePhone, splitName, verifyDeskcommSignature } from "@/lib/deskcommWebhook";
 import { syncWhatsapp } from "@/lib/whatsappSync";
 import { handleIncomingMessage } from "@/lib/respond";
 import { activeIdentityIdOrNull } from "@/lib/identity";
@@ -67,13 +67,12 @@ export async function POST(request: Request) {
         return NextResponse.json({ ignored: true });
       }
       clientId = client.id;
-      const name = contactNameOf(raw) ?? "";
-      const [first, ...rest] = name.split(/s+/).filter(Boolean);
+      const { first, last } = splitName(contactNameOf(raw));
       const lead = await runAsClient(clientId, () =>
         prisma.lead.create({
           data: {
             firstName: first || phone,
-            lastName: rest.join(" ") || null,
+            lastName: last,
             phone,
             whatsappConversationId: conversationId,
             status: "WAITING_REPLY",
@@ -96,7 +95,7 @@ export async function POST(request: Request) {
       for (let attempt = 0; attempt <= MEDIA_RETRIES; attempt++) {
         const r = await syncWhatsapp(conversationId);
         console.log(`[deskcomm-webhook] conversa ${conversationId}: lidas ${r.checked}, salvas ${r.saved}, esperando mídia ${r.waiting}, responder agora ${canReplyNow}`);
-        if (canReplyNow) for (const lead of r.leads) await handleIncomingMessage(lead, identityId);
+        if (canReplyNow) for (const lead of r.leads) await handleIncomingMessage(lead, identityId, { savedIds: r.savedIds });
         if (!r.waiting) return;
         await new Promise((resolve) => setTimeout(resolve, MEDIA_RETRY_MS));
       }

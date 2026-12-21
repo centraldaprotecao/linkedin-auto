@@ -1,0 +1,4 @@
+# Robô do sistema a cada 15 min. Desfazer: apagar este arquivo.
+SHELL=/bin/bash
+PATH=/usr/local/bin:/usr/bin:/bin
+*/15 * * * * root flock -n /run/dors-robo.lock dors-robo >> /var/log/dors-robo.log 2>&1
