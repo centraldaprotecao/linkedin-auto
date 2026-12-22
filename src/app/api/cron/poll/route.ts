@@ -3,7 +3,7 @@ import { extractConversations } from "@/lib/edges";
 import { activeIdentityIdOrNull } from "@/lib/identity";
 import { handleIncomingMessage } from "@/lib/respond";
 import { isValidBearer } from "@/lib/auth";
-import { syncConversation } from "@/lib/sync";
+import { conversationsToSync, syncConversation } from "@/lib/sync";
 import { runProactive } from "@/lib/followup";
 import { isWithinWorkHours } from "@/lib/schedule";
 import { prisma, prismaSystem } from "@/lib/prisma";
@@ -104,11 +104,18 @@ async function pollClient() {
   // Canais independentes: sem LinkedIn conectado, e-mail e WhatsApp seguem sozinhos.
   // Se o LinkedIn falhar aqui, a etapa proativa (fila aprovada, e-mail, WhatsApp) ainda roda.
   let conversations: Awaited<ReturnType<typeof extractConversations>> = [];
+  let checkedConversations = 0;
   let linkedinError: string | null | undefined;
   if (identityId) {
     try {
-      conversations = await extractConversations(identityId);
+      const listed = await extractConversations(identityId);
+      checkedConversations = listed.length;
       linkedinError = null;
+      // Se a triagem falhar, sincroniza todas (o caminho antigo) em vez de perder mensagem.
+      conversations = await conversationsToSync(listed).catch((err) => {
+        console.error("Falha ao separar as conversas com novidade", err);
+        return listed;
+      });
     } catch (err) {
       console.error("Falha ao ler as conversas do LinkedIn", err);
       linkedinError = err instanceof Error ? err.message : "erro desconhecido";
@@ -178,5 +185,5 @@ async function pollClient() {
     linkedin: linkedinError,
   }).catch((err) => console.error("Falha ao registrar o resultado da rodada", err));
 
-  return { summary, email, whatsapp, linkedin: identityId ? "conectado" : "não conectado", updatedLeads, newIncomingMessages, fallbacks, failed, proactive, warmup };
+  return { summary, email, whatsapp, linkedin: identityId ? "conectado" : "não conectado", checkedConversations, updatedLeads, newIncomingMessages, fallbacks, failed, proactive, warmup };
 }

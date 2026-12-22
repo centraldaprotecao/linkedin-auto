@@ -124,6 +124,29 @@ async function nameIdentityAfterOwner(identityId: string, ownerName: string) {
   }
 }
 
+// Das conversas listadas, só as que têm algo a gravar: mensagem que ainda não está no banco, conversa
+// sem contato ligado a ela, ou nome/cargo que mudou. Duas consultas para a lista inteira, em vez de
+// três ou mais por conversa; e o contato sem novidade não é regravado (a data de alteração dele volta
+// a dizer quando algo mudou de verdade).
+export async function conversationsToSync(convs: EdgesConversation[]): Promise<EdgesConversation[]> {
+  if (convs.length === 0) return [];
+  const [leads, messages] = await Promise.all([
+    prisma.lead.findMany({
+      where: { linkedinThreadId: { in: convs.map((c) => c.linkedin_thread_id) } },
+      select: { linkedinThreadId: true, firstName: true, lastName: true, jobTitle: true },
+    }),
+    prisma.message.findMany({ where: { linkedinMessageId: { in: convs.map((c) => c.last_message.message_id) } }, select: { linkedinMessageId: true } }),
+  ]);
+  const byThread = new Map(leads.map((l) => [l.linkedinThreadId, l]));
+  const known = new Set(messages.map((m) => m.linkedinMessageId));
+  // Campo que não veio na listagem não conta como mudança (o update também o ignora).
+  const same = (incoming: string | null | undefined, saved: string | null) => incoming === undefined || incoming === saved;
+  return convs.filter((c) => {
+    const lead = byThread.get(c.linkedin_thread_id);
+    return !lead || !known.has(c.last_message.message_id) || !same(c.first_name, lead.firstName) || !same(c.last_name, lead.lastName) || !same(c.job_title, lead.jobTitle);
+  });
+}
+
 // Sincroniza uma conversa: lead, histórico de mensagens e se o agente deve agir.
 // O histórico completo só é buscado quando a última mensagem é nova — sem
 // novidade, nenhuma chamada extra (e nenhum crédito extra) na edges.run.
