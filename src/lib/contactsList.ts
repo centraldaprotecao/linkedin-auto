@@ -1,6 +1,6 @@
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
-import { convInclude, toConvItem, type ConvItem } from "@/lib/conversations";
+import { convSelect, toConvItem, type ConvItem } from "@/lib/conversations";
 
 export const CONTACTS_PAGE_SIZE = 50;
 
@@ -40,7 +40,7 @@ export async function getContactsPage(query: ContactsQuery): Promise<{ items: Co
   const page = Math.min(Math.max(1, Math.floor(query.page ?? 1) || 1), pages);
   const leads = await prisma.lead.findMany({
     where,
-    include: convInclude,
+    select: convSelect,
     orderBy: [{ updatedAt: "desc" }, { id: "asc" }],
     skip: (page - 1) * CONTACTS_PAGE_SIZE,
     take: CONTACTS_PAGE_SIZE,

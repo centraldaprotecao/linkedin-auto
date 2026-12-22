@@ -2,7 +2,7 @@ import type OpenAI from "openai";
 import type { KnowledgeMode, KnowledgeSection, LeadKind, MessageChannel, MessageSender } from "@prisma/client";
 import { LEAD_KIND_PROMPT } from "@/lib/leadKind";
 import { prisma } from "@/lib/prisma";
-import { completeWithTool, fastModel, nousClient } from "@/lib/agent";
+import { completeWithTool, fastModel, KNOWLEDGE_SPLIT, nousClient } from "@/lib/agent";
 
 // ---------------------------------------------------------------------------
 // Base de conhecimento: um markdown grande (manual da corretora, fichas de
@@ -199,7 +199,8 @@ export async function pickSections(candidates: Pick<KnowledgeSection, "id" | "ti
 }
 
 // Texto da base que entra no "material" da assistente: o núcleo sempre e as
-// seções escolhidas para esta tarefa. Falha na escolha não derruba a mensagem:
+// seções escolhidas para esta tarefa. O núcleo vem todo antes, igual em toda mensagem: é o que o
+// provedor de IA reaproveita com desconto (ver completeWithTool). Falha na escolha não derruba a mensagem:
 // segue só com o núcleo.
 export async function knowledgeFor(focus: KnowledgeFocus): Promise<string | null> {
   const sections = await prisma.knowledgeSection.findMany({ where: { mode: { not: "OFF" } }, orderBy: { position: "asc" } });
@@ -212,8 +213,10 @@ export async function knowledgeFor(focus: KnowledgeFocus): Promise<string | null
     console.error("Falha ao escolher seções da base de conhecimento", err);
   }
   const chosen = new Set(picked);
-  const used = sections.filter((s) => s.mode === "ALWAYS" || chosen.has(s.id));
-  if (onDemand.length) console.log(`[base] tarefa=${JSON.stringify(focus.task.slice(0, 60))} seções=${JSON.stringify(used.filter((s) => s.mode === "ON_DEMAND").map((s) => s.title))}`);
-  if (used.length === 0) return null;
-  return used.map((s) => s.content.trim()).join("\n\n");
+  const core = sections.filter((s) => s.mode === "ALWAYS");
+  const extra = onDemand.filter((s) => chosen.has(s.id));
+  if (onDemand.length) console.log(`[base] tarefa=${JSON.stringify(focus.task.slice(0, 60))} seções=${JSON.stringify(extra.map((s) => s.title))}`);
+  const text = (list: typeof sections) => list.map((s) => s.content.trim()).join("\n\n");
+  if (core.length === 0) return extra.length ? text(extra) : null;
+  return `${text(core)}\n\n${KNOWLEDGE_SPLIT}\n${text(extra) || "(nenhum)"}`;
 }

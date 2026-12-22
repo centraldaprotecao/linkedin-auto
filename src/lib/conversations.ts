@@ -30,15 +30,29 @@ export interface ConvItem {
   whenTs: number;
 }
 
-// O que buscar de cada contato para montar a linha (compartilhado com a lista de Contatos).
-export const convInclude = {
-  messages: { orderBy: { deliveredAt: "desc" as const }, take: 1 },
+// O que buscar de cada contato para montar a linha (compartilhado com a lista de Contatos). Só os campos que aparecem.
+export const convSelect = {
+  id: true,
+  firstName: true,
+  lastName: true,
+  avatarUrl: true,
+  jobTitle: true,
+  status: true,
+  needsHumanReason: true,
+  tags: true,
+  campaignId: true,
+  nextStep: true,
+  updatedAt: true,
+  messages: { orderBy: { deliveredAt: "desc" as const }, take: 1, select: { content: true, sender: true, channel: true, deliveredAt: true } },
   campaign: { select: { name: true } },
   assignee: { select: { name: true } },
   _count: { select: { messages: { where: { sender: "LEAD" as const } }, drafts: { where: { status: "PENDING" as const } } } },
-} satisfies Prisma.LeadInclude;
+} satisfies Prisma.LeadSelect;
 
-export function toConvItem(l: Prisma.LeadGetPayload<{ include: typeof convInclude }>): ConvItem {
+// A lista mostra uma linha da última mensagem: não manda um e-mail inteiro para o navegador.
+const PREVIEW_CHARS = 200;
+
+export function toConvItem(l: Prisma.LeadGetPayload<{ select: typeof convSelect }>): ConvItem {
   const last = l.messages[0];
   const when = last?.deliveredAt ?? l.updatedAt;
   const { role, company } = splitHeadline(l.jobTitle);
@@ -51,7 +65,7 @@ export function toConvItem(l: Prisma.LeadGetPayload<{ include: typeof convInclud
     company,
     status: l.status,
     needsHumanReason: l.needsHumanReason && readableReason(l.needsHumanReason),
-    lastMessage: last ? { content: last.content, sender: last.sender } : null,
+    lastMessage: last ? { content: last.content.slice(0, PREVIEW_CHARS), sender: last.sender } : null,
     channel: last?.channel ?? null,
     unanswered: last?.sender === "LEAD",
     replied: l._count.messages > 0,
@@ -66,7 +80,7 @@ export function toConvItem(l: Prisma.LeadGetPayload<{ include: typeof convInclud
   };
 }
 
-export async function getConversationItems(): Promise<ConvItem[]> {
-  const leads = await prisma.lead.findMany({ include: convInclude });
+export async function getConversationItems(where?: Prisma.LeadWhereInput): Promise<ConvItem[]> {
+  const leads = await prisma.lead.findMany({ where, select: convSelect });
   return leads.map(toConvItem).sort((a, b) => b.whenTs - a.whenTs);
 }

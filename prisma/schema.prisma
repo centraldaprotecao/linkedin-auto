@@ -381,6 +381,7 @@ model Message {
   @@unique([clientId, emailMessageId])
   @@unique([clientId, whatsappMessageId])
   @@index([clientId])
+  @@index([leadId, deliveredAt])
 }
 
 model Settings {

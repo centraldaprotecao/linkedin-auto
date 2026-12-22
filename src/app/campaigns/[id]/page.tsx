@@ -28,12 +28,12 @@ const clip = (t: string) => (t.length > 140 ? `${t.slice(0, 140).trimEnd()}…` 
 export default async function CampaignPage({ params, searchParams }: PageProps<"/campaigns/[id]">) {
   const { id } = await params;
   const isNew = (await searchParams).novo === "1";
-  const [campaign, conversations, settings] = await Promise.all([
+  const [campaign, people, settings] = await Promise.all([
     prisma.campaign.findUnique({
       where: { id },
       include: { leads: { select: { status: true, linkedinConnected: true, invitedAt: true, phone: true, doNotContact: true, messages: { select: { sender: true, channel: true, openCount: true } } } }, steps: { orderBy: { position: "asc" } } },
     }),
-    getConversationItems(),
+    getConversationItems({ campaignId: id }),
     prisma.settings.findUniqueOrThrow({ where: { id: "singleton" }, select: { followUpMaxCount: true, followUpDelayHours: true, campaignReview: true, campaignReviewDays: true, campaignReviewMessages: true } }),
   ]);
   if (!campaign) notFound();
@@ -47,7 +47,6 @@ export default async function CampaignPage({ params, searchParams }: PageProps<"
   const n = campaignNumbers(campaign.leads);
   const ch = channelNumbers(campaign.leads);
   const review = await reviewStateOf(campaign, settings);
-  const people = conversations.filter((c) => c.campaignId === campaign.id);
   const active = campaign.status === "ACTIVE";
   const full = campaign.maxLeads != null && n.leads >= campaign.maxLeads;
 

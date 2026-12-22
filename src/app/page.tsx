@@ -86,9 +86,10 @@ export default async function TodayPage({ searchParams }: PageProps<"/">) {
   const raw = (await searchParams).periodo;
   const period = PERIODS.find((p) => p.key === raw) ?? PERIODS[1];
   const renewalWhere = { doNotContact: false, renewalAt: { gte: new Date(startOfDaySP(now).getTime() - 30 * 86_400_000), lt: new Date(startOfDaySP(now).getTime() + 61 * 86_400_000) } };
-  const [settings, conversations, drafts, report, nums, nextMeeting, emailOn, invitesLeft, liSent, emSent, waSent, deals, hot, dueTasks, renewals, renewalsTotal] = await Promise.all([
+  const [settings, waitingYou, peopleCount, drafts, report, nums, nextMeeting, emailOn, invitesLeft, liSent, emSent, waSent, deals, hot, dueTasks, renewals, renewalsTotal] = await Promise.all([
     prisma.settings.findUniqueOrThrow({ where: { id: "singleton" } }),
-    getConversationItems(),
+    getConversationItems({ status: "NEEDS_HUMAN" }),
+    prisma.lead.count(),
     loadApprovalItems({ status: "PENDING" }),
     dailyReport(),
     boardNumbers(sinceOf(period.key, now), now),
@@ -130,12 +131,12 @@ export default async function TodayPage({ searchParams }: PageProps<"/">) {
     { done: Boolean(settings.ownerName?.trim()), label: "Cadastrar o seu nome (o assistente se apresenta com ele)", href: "/settings" },
     { done: channelOk, label: "Conectar um canal (LinkedIn, WhatsApp ou e-mail)", href: "/settings#canais" },
     { done: Boolean(settings.targetAudience?.trim()), label: "Dizer quem você quer alcançar", href: "/assistente#alcance" },
-    { done: conversations.length > 0, label: "Adicionar as primeiras pessoas", href: "/contacts" },
+    { done: peopleCount > 0, label: "Adicionar as primeiras pessoas", href: "/contacts" },
   ];
   const pending = steps.filter((s) => !s.done);
 
   // Quem espera há mais tempo vem primeiro: uma oportunidade antiga não pode sumir no meio das novas.
-  const needYou = conversations.filter((c) => c.status === "NEEDS_HUMAN").sort((a, b) => a.whenTs - b.whenTs);
+  const needYou = waitingYou.sort((a, b) => a.whenTs - b.whenTs);
   const waitTag = (ts: number) => {
     const hours = (now.getTime() - ts) / 3_600_000;
     return hours >= 24 ? { label: "Esperando há dias", cls: "tg-stop" } : hours >= 4 ? { label: "Esperando", cls: "tg-you" } : null;

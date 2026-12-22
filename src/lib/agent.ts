@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import OpenAI from "openai";
 import { recordAiUsage, withLeadScope } from "@/lib/aiUsage";
 import type { LeadKind, LeadStatus, MessageChannel, Message as DbMessage } from "@prisma/client";
@@ -66,6 +67,28 @@ export function nousClient() {
 type ToolChoice = OpenAI.Chat.Completions.ChatCompletionToolChoiceOption;
 const toolChoiceMode = new Map<string, "named" | "required" | "auto">();
 
+// Separa, no material, o núcleo do manual (igual em toda mensagem) dos trechos escolhidos para o assunto.
+export const KNOWLEDGE_SPLIT = "TRECHOS DO MANUAL PARA ESTE ASSUNTO:";
+
+// Desconto por repetição (Claude pela OpenRouter): marca o começo fixo do texto para o provedor guardar por 1 hora.
+// Reler custa 10% do preço; gravar custa o dobro, então compensa a partir de duas mensagens por hora.
+// session_id mantém as conversas de pessoas diferentes no mesmo provedor, onde o texto está guardado.
+export function withPromptCache(model: string, baseURL: string, messages: OpenAI.Chat.Completions.ChatCompletionMessageParam[]) {
+  const [first, ...rest] = messages;
+  if (!model.startsWith("anthropic/") || !baseURL.includes("openrouter.ai") || first?.role !== "system" || typeof first.content !== "string") return null;
+  const at = first.content.indexOf(KNOWLEDGE_SPLIT);
+  if (at < 0) return null;
+  const fixed = first.content.slice(0, at);
+  const system = {
+    role: "system" as const,
+    content: [
+      { type: "text" as const, text: fixed, cache_control: { type: "ephemeral", ttl: "1h" } },
+      { type: "text" as const, text: first.content.slice(at) },
+    ],
+  };
+  return { messages: [system, ...rest] as typeof messages, session_id: `manual-${createHash("sha256").update(fixed).digest("hex").slice(0, 24)}` };
+}
+
 export async function completeWithTool(
   client: OpenAI,
   params: { model: string; messages: OpenAI.Chat.Completions.ChatCompletionMessageParam[]; tool: OpenAI.Chat.Completions.ChatCompletionTool; purpose: string },
@@ -74,11 +97,18 @@ export async function completeWithTool(
   const modes: ("named" | "required" | "auto")[] = ["named", "required", "auto"];
   const start = modes.indexOf(toolChoiceMode.get(params.model) ?? "named");
   let lastError: unknown;
-  for (const mode of modes.slice(start)) {
+  const cached = withPromptCache(params.model, client.baseURL, params.messages);
+  // Se o provedor recusar a marca de cache, tenta tudo de novo sem ela: o desconto nunca impede a mensagem.
+  const attempts = [...(cached ? modes.slice(start).map((mode) => ({ mode, extra: cached })) : []), ...modes.slice(start).map((mode) => ({ mode, extra: {} }))];
+  for (const { mode, extra } of attempts) {
     const tool_choice: ToolChoice = mode === "named" ? { type: "function", function: { name } } : mode;
     try {
-      const response = await client.chat.completions.create({ model: params.model, messages: params.messages, tools: [params.tool], tool_choice });
+      const response = await client.chat.completions.create({ model: params.model, messages: params.messages, ...extra, tools: [params.tool], tool_choice });
       toolChoiceMode.set(params.model, mode);
+      if (cached) {
+        const d = response.usage?.prompt_tokens_details as { cached_tokens?: number; cache_write_tokens?: number } | undefined;
+        console.log(`[ia] ${params.purpose}: ${response.usage?.prompt_tokens ?? 0} de entrada, ${d?.cached_tokens ?? 0} reaproveitados, ${d?.cache_write_tokens ?? 0} guardados`);
+      }
       await recordAiUsage(params.purpose, params.model, response);
       return response;
     } catch (err) {

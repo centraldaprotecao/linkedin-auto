@@ -4375,6 +4375,13 @@ details.log[open] summary svg {
   list-style: none;
 }
 
+.c-more {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 14px;
+}
+
 .c-item {
   display: grid;
   grid-template-columns: 40px minmax(0, 1fr) auto;

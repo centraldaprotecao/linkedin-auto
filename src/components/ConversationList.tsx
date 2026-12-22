@@ -26,6 +26,24 @@ function groupBy(items: ConvItem[]) {
   return map;
 }
 
+// Mostra o grupo aos poucos: com milhares de contatos, desenhar tudo de uma vez pesa a tela.
+// A busca e os números dos grupos continuam valendo para todos.
+const PAGE = 50;
+function useShown() {
+  const [extra, setExtra] = useState<Partial<Record<BucketKey, number>>>({});
+  return {
+    take: (k: BucketKey, all: ConvItem[]) => all.slice(0, PAGE + (extra[k] ?? 0)),
+    more: (k: BucketKey, all: ConvItem[]) => {
+      const left = all.length - PAGE - (extra[k] ?? 0);
+      return left > 0 ? (
+        <button type="button" className="btn-text c-more" onClick={() => setExtra((e) => ({ ...e, [k]: (e[k] ?? 0) + PAGE }))}>
+          Mostrar mais ({left})
+        </button>
+      ) : null;
+    },
+  };
+}
+
 // Endereços antigos (?status=replied etc.) continuam funcionando.
 function initialFilter(raw: string): BucketKey | "all" {
   if (raw === "replied") return "open";
@@ -36,6 +54,7 @@ function initialFilter(raw: string): BucketKey | "all" {
 export function ConversationList({ items, activeId, initialQuery = "", initialGroup = "all" }: { items: ConvItem[]; activeId?: string; initialQuery?: string; initialGroup?: string }) {
   const [filter, setFilter] = useState<BucketKey | "all">(initialFilter(initialGroup));
   const [query, setQuery] = useState(initialQuery);
+  const { take, more } = useShown();
 
   const searched = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -94,12 +113,13 @@ export function ConversationList({ items, activeId, initialQuery = "", initialGr
                 </h3>
               )}
               <ul className="c-ul">
-                {byBucket.get(b.key)!.map((c) => (
+                {take(b.key, byBucket.get(b.key)!).map((c) => (
                   <li key={c.id}>
                     <ConversationRow c={c} active={c.id === activeId} />
                   </li>
                 ))}
               </ul>
+              {more(b.key, byBucket.get(b.key)!)}
             </div>
           ))}
         </div>
@@ -111,6 +131,7 @@ export function ConversationList({ items, activeId, initialQuery = "", initialGr
 // Quadro (kanban): uma coluna por grupo, todas as conversas de uma vez.
 export function ConversationBoard({ items }: { items: ConvItem[] }) {
   const byBucket = groupBy(items);
+  const { take, more } = useShown();
   return (
     <div className="kanban" role="list" aria-label="Quadro de conversas">
       {BUCKETS.map((b) => (
@@ -119,7 +140,8 @@ export function ConversationBoard({ items }: { items: ConvItem[] }) {
             {b.label}
             <span>{byBucket.get(b.key)!.length}</span>
           </h3>
-          {byBucket.get(b.key)!.length === 0 ? <p className="kb-empty">Nenhuma</p> : byBucket.get(b.key)!.map((c) => <ConversationCard key={c.id} c={c} />)}
+          {byBucket.get(b.key)!.length === 0 ? <p className="kb-empty">Nenhuma</p> : take(b.key, byBucket.get(b.key)!).map((c) => <ConversationCard key={c.id} c={c} />)}
+          {more(b.key, byBucket.get(b.key)!)}
         </div>
       ))}
     </div>
