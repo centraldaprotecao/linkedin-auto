@@ -1,16 +1,22 @@
-# Cópia de segurança extra fora do servidor (Google Drive da DOR$)
+# Cópia de segurança do sistema
 
-O Supabase já guarda cópias automáticas. Esta é a segunda camada, em outra conta, para o caso de problema na conta do Supabase.
-Feito uma vez, em chamada com a DOR$ (uns 10 minutos). A DOR$ precisa estar logada no Google dela.
+Todo dia, às 3h30, a VPS pede ao sistema uma cópia do banco e guarda 14 dias em `/var/backups/dors`.
 
-**Atenção (auditoria F-01):** esta cópia usa a conexão do usuário `postgres`, que enxerga TODOS os esquemas. Por isso ela **não pode rodar na VPS do Deskcomm** (aberta na internet e de terceiros): use uma máquina só da DOR$ (um computador do escritório ligado à noite ou uma VPS pequena separada). Onde diz "VPS" abaixo, leia "a máquina da cópia".
+**Por que é seguro guardar na VPS (auditoria F-01):** a VPS é aberta na internet e não pode ter senha que enxergue os dados de todos os clientes. Por isso ela não acessa o banco: recebe do sistema (`/api/cron/backup`) um arquivo **já cifrado** e não tem a chave que abre.
 
-1. Na máquina da cópia: `apt-get install -y postgresql-client rclone` (se o `rclone` do pacote for antigo, use `curl https://rclone.org/install.sh | bash`).
-2. Crie `deploy/backup.env` com uma linha: `BACKUP_DATABASE_URL=<conexão direta do Supabase, porta 5432>` e `chmod 600 deploy/backup.env`. (Nunca vai para o git.)
-3. No computador do Lucas (com navegador): `rclone authorize "drive"` → a DOR$ faz login e autoriza → copie o texto `{"access_token":...}` que o comando imprime.
-4. Na VPS: `rclone config` → `n` (novo) → nome `drive` → tipo `drive` → deixe client_id/secret em branco → scope `3` (só arquivos criados pelo rclone) → "Use auto config?" responda `n` → cole o texto do passo 3.
-5. Agende: `30 3 * * * root /caminho/deploy/backup.sh >> /var/log/dors-backup.log 2>&1` em `/etc/cron.d/dors-backup`.
-6. Teste: rode `./backup.sh` e confira o arquivo na pasta `Backup-sistema` do Drive da DOR$.
-7. **Teste de restauração (obrigatório antes de entregar):** crie um banco vazio de teste (um projeto Supabase descartável ou um Postgres local), baixe o arquivo e rode `gunzip -c dors-AAAA-MM-DD.sql.gz | psql "<conexão do banco de teste>"`. Confira que as tabelas do esquema `central` voltaram.
+- **Chave que abre a cópia:** `entrega/chave-da-copia.pem` (fora do Git). **Sem ela, nenhuma cópia abre.** Guardar também no gerenciador de senhas da DOR$. Nunca na VPS, em chat ou em commit.
+- **O que entra:** tudo do sistema (contatos, conversas, campanhas, manual, ajustes, acessos).
+- **O que NÃO entra:** o banco do CRM do WhatsApp (`public`), o painel de administração (`backoffice`) e a sessão do WhatsApp.
+- As senhas guardadas (caixas de e-mail, Google, WhatsApp) só voltam a funcionar com a mesma `SESSION_SECRET` da Vercel.
 
-Sem o passo 4 o `backup.sh` avisa no log que a cópia externa não está ligada.
+## Instalar
+1. `deploy/backup.sh` → `/usr/local/bin/dors-backup` (755) e `deploy/backup.cron` → `/etc/cron.d/dors-backup` (644). Usa a chave do robô, `/etc/dors-robo.env`.
+2. Rodar `sudo dors-backup` e conferir a linha `ok`. Registro: `/var/log/dors-backup.log`.
+
+## Restaurar
+1. Trazer o arquivo da VPS e criar um banco vazio com as migrações (`npx prisma migrate deploy`).
+2. `DATABASE_URL=<banco vazio> npx tsx scripts/restaurar-copia.ts <arquivo.dorsbk> entrega/chave-da-copia.pem`
+   (com `DATABASE_SCHEMA=central`, se for no Supabase). Recusa banco que já tem dados.
+
+## Trocar a chave
+Gerar outro par, trocar `BACKUP_PUBLIC_KEY` em `src/lib/backup.ts` e publicar. As cópias antigas continuam abrindo só com a chave antiga.

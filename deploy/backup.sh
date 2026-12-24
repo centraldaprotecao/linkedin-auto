@@ -1,23 +1,28 @@
 #!/usr/bin/env bash
-# Cópia extra diária do banco (Supabase da DOR$): guarda 14 dias no servidor e envia para o Google Drive da DOR$ (30 dias).
-# O Supabase já faz cópias automáticas; esta é a segunda camada, fora dele. Roda na VPS do Deskcomm (cron).
-# Precisa de: postgresql-client (versão igual ou maior que a do Supabase), um arquivo deploy/backup.env com
-#   BACKUP_DATABASE_URL=<conexão direta do Supabase, porta 5432>
-# e, para a cópia externa, o rclone com o remote "drive" (ver COPIA-EXTERNA.md).
-set -euo pipefail
-cd "$(dirname "$0")"
-if [ -f backup.env ]; then set -a; . ./backup.env; set +a; fi
-: "${BACKUP_DATABASE_URL:?preencha BACKUP_DATABASE_URL em deploy/backup.env}"
-OUT=/var/backups/dors; mkdir -p "$OUT"
-FILE="$OUT/dors-$(date +%F).sql.gz"
-# public = Deskcomm; central = sistema; backoffice = central de clientes.
-pg_dump --no-owner --schema=public --schema=central --schema=backoffice "$BACKUP_DATABASE_URL" | gzip > "$FILE"
-[ -s "$FILE" ] || { echo "$(date -Is) ERRO: cópia vazia" >&2; exit 1; }
-find "$OUT" -name 'dors-*.sql.gz' -mtime +14 -delete
+# Cópia de segurança diária do banco do sistema. Instalado na VPS em /usr/local/bin/dors-backup; agendamento em /etc/cron.d/dors-backup.
+# O arquivo já chega cifrado (src/lib/backup.ts): a VPS não tem senha do banco nem consegue abrir a cópia.
+# Usa a mesma chave do robô (/etc/dors-robo.env). Guarda 14 dias em /var/backups/dors.
+# Cobre só o esquema do sistema (contatos, conversas, campanhas, ajustes); NÃO cobre o CRM do WhatsApp nem o painel de administração.
+# Desfazer: rm /etc/cron.d/dors-backup
+set -uo pipefail
+ENV_FILE=/etc/dors-robo.env
+URL=https://app.dorsplanejamento.com.br/api/cron/backup
+OUT=/var/backups/dors
+umask 077
+mkdir -p "$OUT"
+FILE="$OUT/central-$(date +%F).dorsbk"
+TMP="$(mktemp "$OUT/.baixando.XXXXXX")"
+trap 'rm -f "$TMP"' EXIT
+fail() { echo "$(date -Is) ERRO: $1"; exit 1; }
 
-if command -v rclone >/dev/null && rclone listremotes | grep -q '^drive:$'; then
-  rclone copy "$FILE" drive:Backup-sistema
-  rclone delete drive:Backup-sistema --min-age 30d
-else
-  echo "$(date -Is) AVISO: cópia externa NÃO configurada; a cópia só está dentro do servidor." >&2
-fi
+[ -s "$ENV_FILE" ] || fail "sem a chave do robô"
+# A chave vai pela entrada padrão, para não aparecer na lista de processos.
+headers="$(printf 'header = "Authorization: Bearer %s"\n' "$(cat "$ENV_FILE")" | curl -sS --fail -m 150 -K - -o "$TMP" -D - "$URL")" || fail "o sistema não entregou a cópia"
+want="$(printf '%s' "$headers" | tr -d '\r' | awk -F': ' 'tolower($1)=="x-backup-bytes"{print $2}')"
+size="$(stat -c %s "$TMP")"
+[ -n "$want" ] && [ "$size" = "$want" ] || fail "cópia incompleta ($size de ${want:-?} bytes)"
+[ "$(head -c 7 "$TMP")" = "DORSBK1" ] || fail "o arquivo não é uma cópia"
+mv "$TMP" "$FILE"
+# Só apaga as antigas depois de uma cópia nova certa.
+find "$OUT" -name 'central-*.dorsbk' -mtime +14 -delete
+echo "$(date -Is) ok $size bytes, $(ls "$OUT"/central-*.dorsbk | wc -l) cópias guardadas"

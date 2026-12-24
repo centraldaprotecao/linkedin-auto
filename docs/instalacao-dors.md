@@ -60,7 +60,7 @@ Recusa se o cliente já tiver campanhas ou manual. O cliente continua **pausado*
 5. Supabase: as migrações do Deskcomm rodam no esquema `public`, como o usuário `deskcomm` (o instalador faz isso). **Premissa não provada:** se o instalador falhar por falta de permissão, NÃO troque pela conexão do `postgres`: leia o erro e dê só aquele privilégio ao `deskcomm` (ou, plano B, crie um segundo projeto Supabase só para o Deskcomm).
 6. Crie uma **organização por cliente** (a primeira: DOR$) e uma **chave de acesso** com `mcp:read`, `mcp:write` e `role:manager`. A chave entra no painel (cliente › WhatsApp › "Guardar a chave"); o painel testa e guarda cifrada.
 7. Aviso instantâneo: no Deskcomm, regra (gatilho `message.received`, ação "Chamar webhook") para `https://app.…/api/webhooks/deskcomm` com o segredo `DESKCOMM_WEBHOOK_SECRET`.
-8. Cópia extra no Drive da DOR$: `deploy/COPIA-EXTERNA.md` — **em outra máquina da DOR$, não nesta VPS** (a cópia enxerga todos os esquemas).
+8. Cópia de segurança diária: `deploy/COPIA-EXTERNA.md` (a VPS guarda o arquivo já cifrado, sem senha do banco).
 
 ## 7. Contas externas (webhooks e retornos)
 - **Edges:** webhook em Developer Settings › Webhooks → `https://app.…/api/webhooks/edges`, cabeçalho `X-Webhook-Secret` = `EDGES_WEBHOOK_SECRET`. O cliente conecta o LinkedIn em Ajustes (chamada). **Conferir no ensaio:** que o aviso de "sessão caiu" traz a identidade (senão ele é ignorado — ver `identityOf` em `src/app/api/webhooks/edges/route.ts`).
@@ -82,7 +82,7 @@ Painel › cliente › "Caixas de e-mail de envio": endereço, senha, servidores
 - [ ] WhatsApp: chave guardada, QR lido, mensagem de entrada chega pelo webhook; ids de conversa estáveis.
 - [ ] Voz: gravar a própria voz e mandar um áudio (plano pago).
 - [ ] Caixa de teste: envio, leitura, devolução (bounce) e o aviso de aquecimento.
-- [ ] Restauração de uma cópia testada (`deploy/COPIA-EXTERNA.md`, passo 7).
+- [ ] Restauração de uma cópia testada (`deploy/COPIA-EXTERNA.md`, "Restaurar").
 - [ ] Capacidade do WAHA na VPS com várias sessões.
 
 ## 10. Ligar
