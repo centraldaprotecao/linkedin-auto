@@ -12,6 +12,7 @@ Todo dia, às 3h30, a VPS pede ao sistema uma cópia do banco e guarda 14 dias e
 ## Instalar
 1. `deploy/backup.sh` → `/usr/local/bin/dors-backup` (755) e `deploy/backup.cron` → `/etc/cron.d/dors-backup` (644). Usa a chave do robô, `/etc/dors-robo.env`.
 2. Rodar `sudo dors-backup` e conferir a linha `ok`. Registro: `/var/log/dors-backup.log`.
+3. Às 9h, `dors-backup --conferir` olha se há cópia das últimas 26 horas. Se não houver, o sistema avisa a DOR$ por e-mail (conta Google conectada) e notificação.
 
 ## Restaurar
 1. Trazer o arquivo da VPS e criar um banco vazio com as migrações (`npx prisma migrate deploy`).

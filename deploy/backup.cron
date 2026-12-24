@@ -1,4 +1,5 @@
-# Cópia de segurança diária do sistema, às 3h30. Desfazer: apagar este arquivo.
+# Cópia de segurança diária do sistema, às 3h30; às 9h confere se ela existe e avisa se faltar. Desfazer: apagar este arquivo.
 SHELL=/bin/bash
 PATH=/usr/local/bin:/usr/bin:/bin
 30 3 * * * root flock -n /run/dors-backup.lock dors-backup >> /var/log/dors-backup.log 2>&1
+0 9 * * * root dors-backup --conferir >> /var/log/dors-backup.log 2>&1
