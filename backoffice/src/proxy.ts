@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { COOKIE, parseSessionToken } from "@/lib/auth";
 import { sessionAdmin } from "@/lib/session";
 
-const OPEN = ["/login", "/primeiro-acesso", "/convite/", "/_next"];
+// /api/backup confere a própria chave.
+const OPEN = ["/login", "/primeiro-acesso", "/convite/", "/_next", "/api/backup"];
 
 // Tudo exige entrada, menos o login, o primeiro acesso e o link de convite.
 export async function proxy(request: NextRequest) {
