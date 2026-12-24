@@ -59,7 +59,7 @@ Recusa se o cliente já tiver campanhas ou manual. O cliente continua **pausado*
 4. Suba com o instalador do próprio Deskcomm (`ubuntu-production-installer.sh`) ou com `docker-compose.prod.yml`. Confira que `worker` e `scheduler` ficam em 1.69.0 e o WAHA em `latest-2026.7.2`, engine NOWEB.
 5. Supabase: as migrações do Deskcomm rodam no esquema `public`, como o usuário `deskcomm` (o instalador faz isso). **Premissa não provada:** se o instalador falhar por falta de permissão, NÃO troque pela conexão do `postgres`: leia o erro e dê só aquele privilégio ao `deskcomm` (ou, plano B, crie um segundo projeto Supabase só para o Deskcomm).
 6. Crie uma **organização por cliente** (a primeira: DOR$) e uma **chave de acesso** com `mcp:read`, `mcp:write` e `role:manager`. A chave entra no painel (cliente › WhatsApp › "Guardar a chave"); o painel testa e guarda cifrada.
-7. Aviso instantâneo: no Deskcomm, regra (gatilho `message.received`, ação "Chamar webhook") para `https://app.…/api/webhooks/deskcomm` com o segredo `DESKCOMM_WEBHOOK_SECRET`.
+7. Aviso instantâneo: no Deskcomm, regra (gatilho `message.received`, ação "Chamar webhook") para `https://app.…/api/webhooks/deskcomm?client=<id do cliente>` com o segredo `DESKCOMM_WEBHOOK_SECRET`. É **uma regra por organização**. Passo a passo completo de cada cliente (configuração inicial do CRM, chave, regra, número em modo de teste): `docs/cliente-novo.md`.
 8. Cópia de segurança diária: `deploy/COPIA-EXTERNA.md` (a VPS guarda o arquivo já cifrado, sem senha do banco).
 
 ## 7. Contas externas (webhooks e retornos)

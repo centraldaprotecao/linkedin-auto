@@ -1,6 +1,6 @@
 import { addDays, addMonths, dayOfMonth, isValidKey, longDayLabel, monthGrid, monthOf, monthTitle, weekKeys, weekTitle, weekdayOf } from "@/lib/dateKeys";
 import { isHoliday } from "@/lib/holidays";
-import { dayKeyOf, freeStarts, minutesOfDay, nextDays, noticeLabel, timeLabel, windowsByDay, type SlotRules } from "@/lib/slots";
+import { dayKeyOf, earliestStart, freeStarts, minutesOfDay, nextDays, noticeLabel, timeLabel, windowsByDay, type SlotRules } from "@/lib/slots";
 
 // Monta o calendário (mês ou semana) a partir dos compromissos já lidos. Só conta e
 // data, sem Google nem banco: roda no navegador (a tela troca de dia e de mês sem
@@ -106,6 +106,8 @@ export interface BuiltAgenda {
   workEndHour: number;
   // "com 4 horas de antecedência" ou "a partir do próximo dia útil".
   notice: string;
+  // Primeiro instante que o assistente pode oferecer (a mesma regra, em data).
+  earliest: Date;
 }
 
 export function buildAgenda({ events, leads, settings, now, view, focusKey }: BuildInput): BuiltAgenda {
@@ -184,6 +186,7 @@ export function buildAgenda({ events, leads, settings, now, view, focusKey }: Bu
     workStartHour: settings.workStartHour,
     workEndHour: settings.workEndHour,
     notice: noticeLabel(rules),
+    earliest: earliestStart(now, rules),
   };
 }
 

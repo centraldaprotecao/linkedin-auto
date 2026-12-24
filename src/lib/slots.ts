@@ -81,10 +81,16 @@ function conflicts(start: Date, end: Date, busy: Busy[], bufferMs: number): bool
   return busy.some((b) => b.start.getTime() < end.getTime() + bufferMs && b.end.getTime() > start.getTime() - bufferMs);
 }
 
+// A partir de quando dá para oferecer horário: antecedência mínima ou o próximo dia útil, o que vier depois.
+export function earliestStart(now: Date, rules: Pick<SlotRules, "noticeHours" | "fromNextBusinessDay">): Date {
+  const notice = now.getTime() + (rules.noticeHours ?? DEFAULTS.noticeHours) * 60 * MIN_MS;
+  return new Date(Math.max(notice, rules.fromNextBusinessDay ? nextBusinessDayStart(now).getTime() : 0));
+}
+
 // Todos os inícios possíveis, em ordem.
 export function freeStarts(busy: Busy[], now: Date, rules: SlotRules): Date[] {
-  const { noticeHours, horizonDays, bufferMinutes, stepMinutes } = { ...DEFAULTS, ...stripUndefined(rules) };
-  const earliest = Math.max(now.getTime() + noticeHours * 60 * MIN_MS, rules.fromNextBusinessDay ? nextBusinessDayStart(now).getTime() : 0);
+  const { horizonDays, bufferMinutes, stepMinutes } = { ...DEFAULTS, ...stripUndefined(rules) };
+  const earliest = earliestStart(now, rules).getTime();
   const bufferMs = bufferMinutes * MIN_MS;
   const today = local(now);
   const out: Date[] = [];

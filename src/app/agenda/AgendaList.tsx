@@ -39,7 +39,7 @@ export function AgendaList({ payload }: { payload: AgendaPayload }) {
   const hourDays = days
     .filter((d) => d.offerable && !d.offDay)
     .map((d) => {
-      const hours = hourSlotsFor(d.key, payload.settings.workStartHour, payload.settings.workEndHour, events, now);
+      const hours = hourSlotsFor(d.key, payload.settings.workStartHour, payload.settings.workEndHour, events, now, info.earliest);
       return { key: d.key, label: `${WEEKDAY_SHORT[d.weekday]} ${d.dayNumber}`, hours, offers: d.freeLabels.length > 0 };
     })
     .filter((d) => d.hours.length > 0 && (d.offers || d.hours.some((h) => h.state === "blocked")));
