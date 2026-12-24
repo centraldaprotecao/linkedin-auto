@@ -3,6 +3,8 @@
 // Brasília (UTC-3 fixo: o Brasil não tem horário de verão desde 2019, e o resto
 // do sistema já assume isso).
 
+import { isHoliday } from "@/lib/holidays";
+
 const OFFSET_MS = 3 * 60 * 60 * 1000;
 const MIN_MS = 60 * 1000;
 const WEEKDAYS = ["domingo", "segunda", "terça", "quarta", "quinta", "sexta", "sábado"] as const;
@@ -32,11 +34,11 @@ export interface SlotRules {
   offerCount?: number;
 }
 
-// 00h do próximo dia útil (pula sábado e domingo), em Brasília.
+// 00h do próximo dia útil (pula sábado, domingo e feriado nacional), em Brasília.
 export function nextBusinessDayStart(now: Date): Date {
   const t = local(now);
   let add = 1;
-  while ([0, 6].includes((t.weekday + add) % 7)) add++;
+  while (offDayReason(local(fromLocal(t.y, t.m, t.d + add)))) add++;
   return fromLocal(t.y, t.m, t.d + add);
 }
 
@@ -69,6 +71,12 @@ function dayKey(l: Local): string {
   return `${l.y}-${String(l.m + 1).padStart(2, "0")}-${String(l.d).padStart(2, "0")}`;
 }
 
+// Por que não se trabalha neste dia (null = dia útil).
+function offDayReason(l: Local): string | null {
+  if (l.weekday === 0 || l.weekday === 6) return "fim de semana";
+  return isHoliday(dayKey(l)) ? "feriado" : null;
+}
+
 function conflicts(start: Date, end: Date, busy: Busy[], bufferMs: number): boolean {
   return busy.some((b) => b.start.getTime() < end.getTime() + bufferMs && b.end.getTime() > start.getTime() - bufferMs);
 }
@@ -83,7 +91,7 @@ export function freeStarts(busy: Busy[], now: Date, rules: SlotRules): Date[] {
   for (let i = 0; i <= horizonDays; i++) {
     const day = fromLocal(today.y, today.m, today.d + i);
     const l = local(new Date(day.getTime() + 12 * 60 * MIN_MS));
-    if (rules.workWeekdaysOnly && (l.weekday === 0 || l.weekday === 6)) continue;
+    if (rules.workWeekdaysOnly && offDayReason(l)) continue;
     for (let minute = rules.workStartHour * 60; minute + rules.minutes <= rules.workEndHour * 60; minute += stepMinutes) {
       const start = fromLocal(l.y, l.m, l.d, Math.floor(minute / 60), minute % 60);
       if (start.getTime() < earliest) continue;
@@ -104,7 +112,8 @@ export function checkSlot(start: Date, busy: Busy[], now: Date, rules: SlotRules
   const r = { ...DEFAULTS, ...stripUndefined(rules) };
   if (Number.isNaN(start.getTime())) return { ok: false, reason: "horário inválido" };
   const l = local(start);
-  if (rules.workWeekdaysOnly && (l.weekday === 0 || l.weekday === 6)) return { ok: false, reason: "fim de semana" };
+  const off = rules.workWeekdaysOnly ? offDayReason(l) : null;
+  if (off) return { ok: false, reason: off };
   const minuteOfDay = l.h * 60 + l.min;
   if (minuteOfDay < rules.workStartHour * 60 || minuteOfDay + rules.minutes > rules.workEndHour * 60) return { ok: false, reason: "fora do horário de atendimento" };
   if (l.min % r.stepMinutes !== 0) return { ok: false, reason: `use horário cheio ou meia hora (múltiplo de ${r.stepMinutes} minutos)` };

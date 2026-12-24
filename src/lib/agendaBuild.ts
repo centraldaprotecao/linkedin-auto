@@ -1,4 +1,5 @@
 import { addDays, addMonths, dayOfMonth, isValidKey, longDayLabel, monthGrid, monthOf, monthTitle, weekKeys, weekTitle, weekdayOf } from "@/lib/dateKeys";
+import { isHoliday } from "@/lib/holidays";
 import { dayKeyOf, freeStarts, minutesOfDay, nextDays, noticeLabel, timeLabel, windowsByDay, type SlotRules } from "@/lib/slots";
 
 // Monta o calendário (mês ou semana) a partir dos compromissos já lidos. Só conta e
@@ -161,7 +162,7 @@ export function buildAgenda({ events, leads, settings, now, view, focusKey }: Bu
       inMonth: view === "semana" || monthOf(key) === focusMonth,
       isToday: key === todayKey,
       isPast: key < todayKey,
-      offDay: settings.workWeekdaysOnly && (w === 0 || w === 6),
+      offDay: settings.workWeekdaysOnly && (w === 0 || w === 6 || isHoliday(key)),
       offerable: offerableKeys.has(key),
       events: dayEvents,
       free: f?.ranges ?? [],

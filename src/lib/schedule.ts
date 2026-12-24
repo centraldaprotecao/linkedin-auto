@@ -1,4 +1,5 @@
 import type { Settings } from "@prisma/client";
+import { isHoliday } from "@/lib/holidays";
 
 // Horário comercial do corretor (fuso de São Paulo). Mensagem automática às 3h
 // da manhã denuncia robô e arrisca a conta — fora da janela, nada sai sozinho.
@@ -27,6 +28,6 @@ export function isWithinWorkHours(
   now = new Date(),
 ): boolean {
   const { hour, weekday } = localHourAndWeekday(now);
-  if (settings.workWeekdaysOnly && (weekday === 0 || weekday === 6)) return false;
+  if (settings.workWeekdaysOnly && (weekday === 0 || weekday === 6 || isHoliday(localDayKey(now)))) return false;
   return hour >= settings.workStartHour && hour < settings.workEndHour;
 }

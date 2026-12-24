@@ -2,6 +2,8 @@
 // Uso: npx tsx scripts/test-slots-helena.ts
 import assert from "node:assert/strict";
 import { calendarContextFrom } from "../src/lib/scheduling";
+import { isHoliday } from "../src/lib/holidays";
+import { isWithinWorkHours } from "../src/lib/schedule";
 import { checkSlot, freeStarts, nextBusinessDayStart, noticeLabel, slotIso, type SlotRules } from "../src/lib/slots";
 
 const base: SlotRules = { workStartHour: 8, workEndHour: 18, workWeekdaysOnly: true, minutes: 30 };
@@ -34,4 +36,18 @@ assert.equal(calendarContextFrom([], tue, base).suggestions.length, 3);
 
 assert.equal(noticeLabel(helena), "a partir do próximo dia útil");
 assert.equal(noticeLabel(base), "com 4 horas de antecedência");
+// Feriados nacionais: Natal de 2026 e 01/01/2027 caem na sexta. A Sexta-feira Santa muda todo ano.
+for (const k of ["2026-12-25", "2027-01-01", "2026-04-03", "2027-03-26", "2028-04-14", "2026-11-20"]) assert.ok(isHoliday(k), k);
+for (const k of ["2026-12-24", "2027-01-04", "2027-03-25", "2027-02-09"]) assert.ok(!isHoliday(k), k);
+const eve = at("2026-12-24T10:00:00-03:00");
+assert.equal(slotIso(nextBusinessDayStart(eve)), "2026-12-28T00:00:00-03:00");
+assert.ok(freeStarts([], eve, helena).every((s) => !/^(2026-12-25|2027-01-01)/.test(slotIso(s))));
+assert.deepEqual(checkSlot(at("2026-12-25T10:00:00-03:00"), [], at("2026-12-23T10:00:00-03:00"), base), { ok: false, reason: "feriado" });
+// Quem atende também em fim de semana e feriado (opção "só dias úteis" desligada) continua oferecendo.
+assert.ok(checkSlot(at("2026-12-25T10:00:00-03:00"), [], at("2026-12-23T10:00:00-03:00"), { ...base, workWeekdaysOnly: false }).ok);
+// Em feriado o assistente não inicia conversa.
+const work = { workStartHour: 8, workEndHour: 18, workWeekdaysOnly: true };
+assert.equal(isWithinWorkHours(work, at("2026-12-25T10:00:00-03:00")), false);
+assert.equal(isWithinWorkHours(work, eve), true);
+
 console.log("ok: regras de agenda da Helena");
