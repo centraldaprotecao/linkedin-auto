@@ -378,7 +378,7 @@ const restore = () => (globalThis.fetch = realFetch);
   async function systemFor(asAudio: boolean) {
     let system = "";
     await decideResponse(
-      { instructions: null, lead: { firstName: "Ana", lastName: null, jobTitle: null }, history: [{ sender: "LEAD", content: "[Áudio] Somos 32 pessoas" }], channel: "WHATSAPP", style: null, asAudio },
+      { instructions: null, lead: { firstName: "Ana", lastName: null, jobTitle: null }, history: [{ sender: "LEAD", content: "[Áudio] Somos 32 pessoas" }], channel: "WHATSAPP", style: null, asAudio, persona: { name: null, discloseAi: false } },
       {
         model: "x",
         complete: async ({ messages }) => {

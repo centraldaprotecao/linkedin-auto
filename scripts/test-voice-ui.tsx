@@ -73,8 +73,8 @@ config({ path: ".env.local" });
   check("Conta: sem voz convida a criar e deixa só 'Só texto' disponível", () => {
     const html = wrap(createElement(VoiceOverview, { voice: none, configured: true }));
     const t = text(html);
-    assert.match(t, /Crie a sua voz/);
-    assert.match(t, /Criar minha voz/);
+    assert.match(t, /Escolha uma voz para o assistente responder em áudio/);
+    assert.match(t, /Escolher uma voz/);
     for (const label of ["Só texto", "Responder em áudio quando o lead mandar áudio", "Responder sempre em áudio no WhatsApp"]) assert.ok(t.includes(label), label);
     assert.match(html, /<button[^>]*disabled=""[^>]*>[^]*?Responder em áudio quando o lead mandar áudio/);
   });
@@ -83,7 +83,7 @@ config({ path: ".env.local" });
     const html = wrap(createElement(VoiceOverview, { voice: ready, configured: true }));
     const t = text(html);
     assert.match(t, /Voz de Ana/);
-    assert.match(t, /Gerenciar minha voz/);
+    assert.match(t, /Trocar a voz/);
     assert.match(html, /aria-pressed="true"[^>]*>[^]*?Responder em áudio quando o lead mandar áudio/);
     assert.ok(!/<button[^>]*disabled=""[^>]*>[^]*?Responder sempre em áudio/.test(html), "opção liberada");
   });
@@ -93,7 +93,7 @@ config({ path: ".env.local" });
   });
 
   const item = (o: Record<string, unknown> = {}) =>
-    ({ id: "d1", leadId: "l1", firstName: "Marcos", lastName: "Lima", jobTitle: "CFO", channel: "WhatsApp", kind: "Resposta", subject: null, content: "Entendi, são 32 pessoas. Qual a operadora de vocês hoje?", reason: "Respondeu à pergunta dele", asAudio: true, canAudio: true, when: "agora", ...o }) as never;
+    ({ id: "d1", leadId: "l1", firstName: "Marcos", lastName: "Lima", jobTitle: "CFO", channel: "WhatsApp", kind: "Resposta", subject: null, content: "Entendi, são 32 pessoas. Qual a operadora de vocês hoje?", reason: "Respondeu à pergunta dele", asAudio: true, canAudio: true, when: "agora", context: [], ...o }) as never;
 
   check("aprovação: rascunho em áudio avisa, deixa ouvir e trocar por texto", () => {
     const t = text(wrap(createElement(ApprovalCard, { item: item() })));

@@ -23,7 +23,7 @@ config({ path: ".env.local" });
   async function captured(style: string | null | undefined) {
     let system = "";
     await decideResponse(
-      { instructions: null, lead: { firstName: "Ana", lastName: null, jobTitle: null }, history: [{ sender: "LEAD", content: "Oi, tudo bem?" }], style },
+      { instructions: null, lead: { firstName: "Ana", lastName: null, jobTitle: null }, history: [{ sender: "LEAD", content: "Oi, tudo bem?" }], style, persona: { name: null, discloseAi: false } },
       {
         model: "x",
         complete: async ({ messages }) => {
